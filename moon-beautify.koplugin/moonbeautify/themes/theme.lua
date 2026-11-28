@@ -115,6 +115,42 @@ local function loadThemeData(name)
     return data, dir
 end
 
+--- 主题封面绝对路径；没有封面 / 文件缺失返回 nil。
+---@param name string
+---@return string|nil path
+function Theme.coverPath(name)
+    local data, dir = loadThemeData(name)
+    if not dir then return nil end
+    local function ok(path)
+        return type(path) == "string" and path ~= ""
+            and lfs.attributes(path, "mode") == "file" and path or nil
+    end
+    if type(data) == "table" and type(data.cover) == "string" then
+        local cover = data.cover
+        if cover:sub(1, #ASSET_MARK) == ASSET_MARK then
+            local hit = ok(dir .. "/assets/" .. cover:sub(#ASSET_MARK + 1))
+            if hit then return hit end
+        else
+            local hit = ok(cover) or ok(dir .. "/" .. cover) or ok(dir .. "/assets/" .. cover)
+            if hit then return hit end
+        end
+    end
+    -- 没声明 cover：assets 里第一张图凑合当封面
+    local assets = dir .. "/assets"
+    if lfs.attributes(assets, "mode") ~= "directory" then return nil end
+    local names = {}
+    for f in lfs.dir(assets) do
+        if f ~= "." and f ~= ".." then
+            local ext = f:lower():match("%.([^.]+)$")
+            if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" or ext == "gif" then
+                names[#names + 1] = f
+            end
+        end
+    end
+    table.sort(names)
+    return names[1] and ok(assets .. "/" .. names[1]) or nil
+end
+
 --- 已保存的主题名列表（排序）；顺手清掉上次导入崩溃残留的暂存目录
 ---@return string[]
 function Theme.list()

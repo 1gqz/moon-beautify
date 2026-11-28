@@ -1,5 +1,6 @@
 --[[--
-主题页：保存、导入、按类型/按主题浏览与预览。
+主题页：保存、按类型/按主题浏览与预览。
+（zip 导入走远程管理上传，设备上不再提供文件选择器。）
 
 @module moonbeautify.ui.theme_page
 --]]
@@ -63,31 +64,6 @@ local function themeSave(desktop)
     if not deferred then dialog:show() end
 end
 
---- 从 zip 导入主题
----@param desktop table|nil
-local function themeImport(desktop)
-    local start = Store.conf().last_dir
-    if not (type(start) == "string" and start ~= ""
-        and lfs.attributes(start, "mode") == "directory") then
-        start = require("apps/filemanager/filemanagerutil").getHomeFolder()
-    end
-    require("ui.themes.widgets.path_picker"):new{
-        path = start,
-        select_file = true,
-        filter = function(name) return name:lower():match("%.zip$") ~= nil end,
-        on_select = function(path)
-            local Theme = require("moonbeautify.themes.theme")
-            local ok, name_or_err = Theme.importZip(path)
-            if ok then
-                refreshOverlay(desktop)
-                toast(T(_("已导入主题：%1"), name_or_err))
-            else
-                toast(T(_("导入失败：%1"), name_or_err or ""))
-            end
-        end,
-    }:show()
-end
-
 local function typeGridRow(desktop, width, rowTypes)
     local UITheme = require("ui.themes")
     local Parts = require("moonbeautify.themes.parts")
@@ -103,7 +79,7 @@ local function typeGridRow(desktop, width, rowTypes)
             width = cell_w,
             icon = Parts.TYPE_ICON[item.key] or "palette",
             title = item.label or item.key,
-            subtitle = T(_("%1 个已导入部件"), tostring(item.count)),
+            subtitle = T(_("%1 个部件"), tostring(item.count)),
             chevron = true,
             callback = function()
                 Overlay.push(desktop, themeTypePartsPage(desktop, item.key, item.label))
@@ -263,7 +239,7 @@ themeTypePartsPage = function(desktop, typeKey, label)
     }
 end
 
---- 主题类型页：整页罗列已导入主题
+--- 主题类型页：整页罗列已装主题
 local function themeTypeListPage(desktop)
     return {
         title = _("主题类型"),
@@ -288,7 +264,7 @@ local function themeTypeListPage(desktop)
             if #rows == 0 then
                 rows[1] = function(iw)
                     return Row.widget({ width = iw, icon = "palette", chevron = false,
-                        title = _("还没有主题"), subtitle = _("先保存当前配置，或导入一个 zip") })
+                        title = _("还没有主题"), subtitle = _("先保存当前配置，或用电脑远程管理上传") })
                 end
             end
             return { { rows = rows } }
@@ -296,7 +272,7 @@ local function themeTypeListPage(desktop)
     }
 end
 
---- 主题主页：保存与导入 + 主题使用
+--- 主题主页：保存 + 主题使用
 ---@param desktop table|nil
 ---@return table page
 local function themePageTable(desktop)
@@ -304,21 +280,13 @@ local function themePageTable(desktop)
         title = _("主题"),
         sections = function()
             return {
-                { title = _("保存与导入"), rows = {
+                { title = _("保存主题"), rows = {
                     function(iw)
                         return Row.widget({
                             width = iw, icon = "save", chevron = true,
                             title = _("当前配置保存为主题"),
                             subtitle = _("保存当前整套设置配置"),
                             callback = function() themeSave(desktop) end,
-                        })
-                    end,
-                    function(iw)
-                        return Row.widget({
-                            width = iw, icon = "download", chevron = true,
-                            title = _("导入主题 zip"),
-                            subtitle = _("不管 zip 在哪，导入即归档到固定目录"),
-                            callback = function() themeImport(desktop) end,
                         })
                     end,
                 } },
@@ -335,7 +303,7 @@ local function themePageTable(desktop)
                         return Row.widget({
                             width = iw, icon = "palette", chevron = true,
                             title = _("按主题类型"),
-                            subtitle = _("按导入的套装查看，可预览里面各部件"),
+                            subtitle = _("按主题套装查看，可预览里面各部件"),
                             callback = function() Overlay.push(desktop, themeTypeListPage(desktop)) end,
                         })
                     end,

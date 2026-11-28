@@ -102,6 +102,15 @@ return {
     ["这不是月读美化的主题包"] = "Not a Moon Beautify theme pack",
     ["部件不存在"] = "Part not found",
     ["配置不对"] = "Invalid settings",
+    ["没有收到文件"] = "No file received",
+    ["只支持月华美化主题 zip"] = "Only Moon Beautify theme zip files are supported",
+    ["导入失败"] = "Import failed",
+    ["缺少主题名"] = "Theme name required",
+    ["没有封面"] = "No cover",
+    ["主题正在使用，请先换一套再删"] = "Theme is in use; switch to another before deleting",
+    ["找不到这个主题"] = "Theme not found",
+    ["导出失败"] = "Export failed",
+    ["接口不存在"] = "API not found",
 
     -- 取景选区
     ["取景选区 · 拖动/拉角选区域"] = "Crop area · drag or pull corners",
@@ -191,7 +200,7 @@ return {
     ["解散这一组"] = "Split this row",
 
     -- 主题页
-    ["保存与导入"] = "Save and import",
+    ["保存主题"] = "Save theme",
     ["当前配置保存为主题"] = "Save current setup as a theme",
     ["保存当前整套设置配置"] = "Save the whole current setup",
     ["主题名字"] = "Theme name",
@@ -200,21 +209,17 @@ return {
     ["该名称已被占用"] = "That name is taken",
     ["保存失败：%1"] = "Save failed: %1",
     ["已保存为主题：%1（未应用）"] = "Saved as theme: %1 (not applied)",
-    ["导入主题 zip"] = "Import theme zip",
-    ["不管 zip 在哪，导入即归档到固定目录"] = "Imported themes are archived to the theme folder",
-    ["导入失败：%1"] = "Import failed: %1",
-    ["已导入主题：%1"] = "Imported theme: %1",
     ["主题使用"] = "Use themes",
     ["按主题类型"] = "By theme",
-    ["按导入的套装查看，可预览里面各部件"] = "Browse by imported pack and preview its parts",
+    ["按主题套装查看，可预览里面各部件"] = "Browse by theme pack and preview its parts",
     ["主题类型"] = "Themes",
     ["按部件类型"] = "By part type",
     ["底栏图标 / 吧唧 / 相框 / 壁纸…"] = "Tab icons / badges / frames / wallpapers…",
     ["部件类型"] = "Part types",
-    ["%1 个已导入部件"] = "%1 imported parts",
+    ["%1 个部件"] = "%1 parts",
     ["还没有主题"] = "No themes yet",
-    ["先保存当前配置，或导入一个 zip"] = "Save your current setup or import a zip first",
-    ["先保存或导入一套主题"] = "Save or import a theme first",
+    ["先保存当前配置，或用电脑远程管理上传"] = "Save the current setup, or upload via remote management on a computer",
+    ["先保存一套主题，或用电脑远程管理上传"] = "Save a theme first, or upload via remote management on a computer",
     ["还没有部件"] = "No parts yet",
     ["未知主题"] = "Unknown theme",
     ["%1 张图 · %2 KB"] = "%1 images · %2 KB",
@@ -279,15 +284,11 @@ return {
     -- ime layout editor
     ["完成"] = "Done",
     ["已设置背景与按键"] = "Background and keys set",
-    ["布局预览"] = "Layout preview",
     ["空格"] = "Space",
     ["背景"] = "Background",
     ["输入法布局"] = "Keyboard layout",
 
-    -- ime skin import
-
     -- ime regions
-    ["%1 个键区已设"] = "%1 key zones set",
     ["分区"] = "Zones",
     ["分区键皮 · 布局预览"] = "Zoned key skins · layout preview",
     ["功能键"] = "Function keys",
@@ -296,16 +297,12 @@ return {
     ["按键分区"] = "Key zones",
     ["数字键"] = "Number keys",
     ["清除此区"] = "Clear this zone",
-    ["点不同键区分别设皮肤 · 点缝隙换壁纸"] = "Tap a key zone for its skin · tap gaps for wallpaper",
-    ["点键盘上不同键分别设置：字母键 / 数字键 / 空格 / 符号 / 功能键，背景点缝隙或底栏「背景」。"] = "Tap different keys to set letter / number / space / symbol / function skins. Tap gaps or Background for the wallpaper.",
     ["空格键"] = "Space bar",
     ["符号键"] = "Symbol keys",
-    ["背景 + %1 区"] = "Background + %1 zones",
     ["键盘背景"] = "Keyboard background",
 
     -- ime layout preview
     ["恢复默认"] = "Reset",
-    ["切换键盘布局"] = "Switch keyboard layout",
     ["已恢复默认"] = "Restored defaults",
     ["布局"] = "Layout",
     ["点键设分区 · 点缝隙换壁纸 · 当前 %1"] = "Tap keys for zones · gaps for wallpaper · %1",

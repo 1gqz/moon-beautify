@@ -349,7 +349,7 @@ local function appendCardGrid(desktop, parts, typeKey)
     if #names == 0 then
         return { { title = _("部件"), rows = { function(iw)
             return Row.widget({ width = iw, icon = "palette", chevron = false,
-                title = _("还没有部件"), subtitle = _("先保存或导入一套主题") })
+                title = _("还没有部件"), subtitle = _("先保存一套主题，或用电脑远程管理上传") })
         end } } }
     end
     local sections = {}

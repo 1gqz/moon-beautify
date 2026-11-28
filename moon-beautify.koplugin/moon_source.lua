@@ -10,6 +10,12 @@
 
 --]]
 
+-- dofile 本文件时 package.path 未必还带着本插件目录
+local plugin_dir = debug.getinfo(1, "S").source:match("^@(.+)/")
+if plugin_dir then
+    package.path = plugin_dir .. "/?.lua;" .. plugin_dir .. "/?/init.lua;" .. package.path
+end
+
 local _ = require("moonbeautify.l10n")
 
 local ID = "ext.beautify"
@@ -31,6 +37,14 @@ pcall(function() require("moonbeautify.core.patch").install() end)
 
 -- 更新检查：挂到「桌面回到前台」，每天最多查一次（和月读自己的更新检查同一个事件）
 pcall(function() require("moonbeautify.core.update").install() end)
+
+-- 远程管理兜底：main.lua 已挂过则 noop；若插件加载早于月读导致 main 失败，这里再挂一次
+pcall(function() require("moonbeautify.web").install() end)
+pcall(function()
+    require("utils.extension").add("desktop.activated", function()
+        require("moonbeautify.web").install()
+    end)
+end)
 
 --- 高度按可用宽度的比例报，跟屏幕大小无关；用户在编辑态里还能自己拖。
 --- 这里按「最大档」给足高度，具体直径由设置里的尺寸决定（s/m/l 缩放边长），

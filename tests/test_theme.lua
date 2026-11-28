@@ -211,6 +211,19 @@ T.test("theme: 删除应用中的主题时引用转给内容相同的另一套",
     T.eq(T.conf.active_theme, "B")
 end)
 
+T.test("theme: coverPath 优先 theme.cover，否则取 assets 第一张图", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local img = T.tmpdir() .. "/z.png"
+    T.write(img, "PNG")
+    T.conf.badge_src = img
+    T.ok(Theme.save("C"))
+    local path = Theme.coverPath("C")
+    T.ok(path and path:find("assets/", 1, true), "应能解析出封面路径")
+    T.eq(T.read(path), "PNG")
+    T.eq(Theme.coverPath("不存在"), nil)
+end)
+
 T.test("theme: 壁纸部件的键跟着月读的壁纸设置走", function()
     local MOD = "moonbeautify.themes.wallpaper_part"
     local saved, savedPreload = package.loaded[MOD], package.preload["features.wallpaper.setting"]

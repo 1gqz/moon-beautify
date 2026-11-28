@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- 主题管理页（月华美化经 web.routes 开放；顶栏入口由 /js.js 按 /api/pages 补上；逻辑在 /themes.js，接口 /api/themes/*） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>主题管理 - 远程管理</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<meta name="theme-color" content="#263a52">
+<link rel="stylesheet" href="/style.css">
+<style>
+.theme-row { align-items: flex-start }
+.theme-thumb {
+    flex: 0 0 72px;
+    width: 72px;
+    height: 96px;
+    margin-top: 2px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--hover);
+    cursor: zoom-in;
+}
+.theme-thumb-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dim);
+    font-size: 11px;
+    text-align: center;
+    line-height: 1.3;
+    cursor: default;
+    border: 1px dashed var(--rule);
+}
+.theme-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+.cover-dialog {
+    max-width: min(92vw, 420px);
+    padding: 16px;
+    text-align: center;
+}
+.cover-dialog h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 600;
+    word-break: break-word;
+}
+.cover-dialog img {
+    display: block;
+    max-width: 100%;
+    max-height: min(70vh, 560px);
+    margin: 0 auto 14px;
+    border-radius: 8px;
+    object-fit: contain;
+    background: var(--hover);
+}
+@media (max-width: 560px) {
+    .theme-row { flex-wrap: wrap }
+    .theme-actions { width: 100%; justify-content: flex-end }
+}
+</style>
+<script>try{var t=localStorage.getItem('moon-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);var l=localStorage.getItem('moon-lang');if(l&&!/^zh_CN/.test(l))document.documentElement.classList.add('i18n-wait')}catch(e){}</script>
+</head>
+<body class="utility-page">
+<header class="appbar"><div class="appbar-inner">
+<a class="appbar-brand" href="/"><img src="/logo.jpg" alt="" width="28" height="28"><span>月读远程管理</span></a>
+<nav class="appbar-nav" aria-label="页面导航"><a href="/"><span>首页</span></a><a href="/file.html"><span>文件</span></a><a href="/input.html"><span>输入</span></a><a href="/clipboard.html"><span>剪贴板</span></a><a href="/settings.html"><span>配置</span></a><a href="/update.html"><span>更新</span></a></nav>
+<button type="button" id="theme-toggle" class="icon-btn" aria-label="切换主题" title="主题：跟随系统"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg></button>
+</div></header>
+
+<main class="page single-page">
+<section id="themeup" class="panel" aria-labelledby="up-title">
+<h2 id="up-title">上传主题</h2>
+<p class="state">选择或拖入月华美化主题 zip（含 theme.lua）。装好后在「外观 → 月华美化 → 主题」里应用。</p>
+<div id="upstate" class="state" role="status" aria-live="polite"></div>
+<input type="file" id="upfile" accept=".zip,application/zip" multiple hidden>
+<div class="btns"><button type="button" id="uppick" class="primary">选择主题包</button></div>
+</section>
+
+<section class="panel" aria-labelledby="list-title">
+<h2 id="list-title">已安装的主题</h2>
+<div id="liststate" class="state" role="status" aria-live="polite">正在加载…</div>
+<div id="theme-list" class="list-panel"></div>
+</section>
+</main>
+
+<div id="ov" class="overlay" hidden>
+<div id="dlg" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+<h2 id="dt"></h2>
+<p id="dm"></p>
+<label id="dilabel" class="visually-hidden" for="di">输入</label>
+<input id="di" type="text" hidden>
+<div class="btns">
+<button type="button" id="dc">取消</button>
+<button type="button" id="dk" class="primary">确定</button>
+</div>
+</div>
+</div>
+
+<div id="cover-ov" class="overlay" hidden>
+<div class="dialog cover-dialog" role="dialog" aria-modal="true" aria-labelledby="cover-title">
+<h2 id="cover-title"></h2>
+<img id="cover-img" alt="">
+<div class="btns"><button type="button" id="cover-close" class="primary" data-i18n="关闭">关闭</button></div>
+</div>
+</div>
+
+<footer class="site-footer"><span>月读 · 作者 Ankio</span><span class="footer-sep" aria-hidden="true">·</span><a href="https://ankio.net" target="_blank" rel="noopener noreferrer">ankio.net</a><span class="footer-note">仅限可信局域网使用</span></footer>
+<script src="/js.js"></script>
+<script src="/themes.js"></script>
+</body>
+</html>
