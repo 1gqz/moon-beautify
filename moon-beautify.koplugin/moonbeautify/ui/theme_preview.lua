@@ -24,12 +24,6 @@ local SLOT_PREFIX = {
     badge1 = "badge_", badge2 = "badge2_", badge3 = "badge3_", badge4 = "badge4_",
     frame1 = "frame_", frame2 = "frame2_",
 }
-local WALL_KEYS = {
-    "wallpaper_image_home", "wallpaper_custom_image",
-    "wallpaper_image_library", "wallpaper_image_store", "wallpaper_image_insight",
-    "wallpaper_image_settings", "wallpaper_image_dialog", "wallpaper_image_reader",
-    "wallpaper_image",
-}
 local KEY_ORDER = { "letter", "number", "symbol", "space", "func" }
 
 local function nonempty(conf, key)
@@ -168,13 +162,15 @@ local function keyPaths(map)
     return out
 end
 
-local function wallpaperOf(map)
-    local conf = map.wallpaper and map.wallpaper.conf
-    if type(conf) ~= "table" then return nil end
-    for _i, key in ipairs(WALL_KEYS) do
-        local path = nonempty(conf, key)
-        if path then return path end
-    end
+--- 首页只用首页壁纸。没单独设时才用全局图，不拿设置页、书库的图来冒充首页。
+local function homeWallpaper(conf)
+    if type(conf) ~= "table" then return nil, false end
+    local path = nonempty(conf, "wallpaper_image_home")
+        or nonempty(conf, "wallpaper_custom_image")
+        or nonempty(conf, "wallpaper_image")
+    local contain = conf.wallpaper_contain_home
+    if contain == nil then contain = conf.wallpaper_contain == true end
+    return path, contain == true
 end
 
 --- 预览要画的两块屏幕。纯数据，不碰控件。
@@ -189,12 +185,12 @@ function M.layout(parts)
     local font = nonempty(fontp, "ui_font_name") or nonempty(fontp, "ui_font")
     local blocks = homeBlocks(parts, map)
     local tabs, keys = tabPaths(map), keyPaths(map)
-    local wallpaper = wallpaperOf(map)
+    local wallpaper, contain = homeWallpaper(map.wallpaper and map.wallpaper.conf)
     local home
-    if wallpaper or #blocks > 0 or #tabs > 0 or #keys > 0 or font or accent then
+    if wallpaper or #blocks > 0 or #tabs > 0 or font or accent then
         home = {
-            wallpaper = wallpaper, blocks = blocks, tabs = tabs, keys = keys,
-            font = font, accent = accent,
+            wallpaper = wallpaper, contain = contain, blocks = blocks, tabs = tabs,
+            keys = keys, font = font, accent = accent,
         }
     end
     local lock
@@ -236,25 +232,33 @@ local function bind()
     Screen = require("ui/widget/container/widgetcontainer"):extend{}
     function Screen:getSize() return self.dimen end
     function Screen:paintTo(bb, x, y)
-    self.dimen.x, self.dimen.y = x, y
-    if self.bg then self.bg:paintTo(bb, x, y) end
-    local fh = self.footer and self.footer:getSize().h or 0
-    if self.column then
-        local cw, ch = self.column:getSize().w, self.column:getSize().h
-        local cy = y + math.max(0, math.floor((self.dimen.h - fh - ch) / 2))
-        local cx = x + math.max(0, math.floor((self.dimen.w - cw) / 2))
-        self.column:paintTo(bb, cx, cy)
-    end
-    if self.footer then
-        local fw = self.footer:getSize().w
+        self.dimen.x, self.dimen.y = x, y
+        if self.bg then self.bg:paintTo(bb, x, y) end
+        local fh = self.footer and self.footer:getSize().h or 0
+        if self.column then
+            local cw, ch = self.column:getSize().w, self.column:getSize().h
+            local cy
+            if self.align_top then
+                local top = math.floor(self.dimen.h * 0.06)
+                local room = self.dimen.h - fh - top
+                cy = y + (ch > room and math.max(0, self.dimen.h - fh - ch) or top)
+            else
+                cy = y + math.max(0, math.floor((self.dimen.h - fh - ch) / 2))
+            end
+            local cx = x + math.max(0, math.floor((self.dimen.w - cw) / 2))
+            self.column:paintTo(bb, cx, cy)
+        end
+        if self.footer then
+            local fw = self.footer:getSize().w
             self.footer:paintTo(bb, x + math.max(0, math.floor((self.dimen.w - fw) / 2)), y + self.dimen.h - fh)
         end
     end
 end
 
-local function wallpaper(path, w, h)
+local function wallpaper(path, w, h, contain)
     if type(path) ~= "string" or path == "" then return nil end
-    local ok, layer = pcall(require("moonbeautify.render.bg").layer, path, w, h, "fill")
+    local ok, layer = pcall(require("moonbeautify.render.bg").layer,
+        path, w, h, nil, nil, nil, contain == true)
     return ok and layer or nil
 end
 
@@ -275,20 +279,10 @@ local function imageRow(paths, side, width, gap)
     return row
 end
 
-local function clockChip(spec, width)
+local function clockLine(spec, width)
     if not spec.font and not spec.accent then return nil end
     local t = UITheme.current()
-    local ink = spec.accent or t.color.ink
-    local col = VerticalGroup:new{ align = "center" }
-    col[#col + 1] = Text.line("title", "12:30", { width = width, color = ink })
-    if spec.font then
-        col[#col + 1] = Text.line("caption", spec.font, { width = width, color = t.color.muted })
-    end
-    return Box:new{
-        style = { bg = t.color.page, border = 0, radius = t.control.radius },
-        padding = UITheme.px(t.space.sm),
-        col,
-    }
+    return Text.line("title", "12:30", { width = width, color = spec.accent or t.color.ink })
 end
 
 local function homeColumn(spec, conf, inner, height)
@@ -300,7 +294,7 @@ local function homeColumn(spec, conf, inner, height)
         if #col > 0 then col[#col + 1] = VerticalSpan:new{ width = gap } end
         col[#col + 1] = widget
     end
-    add(clockChip(spec, inner))
+    add(clockLine(spec, inner))
     local badge_n = 0
     for _i, block in ipairs(spec.blocks) do
         if block.kind == "badges" then badge_n = math.max(badge_n, #block.slots) end
@@ -329,26 +323,18 @@ local function homeColumn(spec, conf, inner, height)
     return col
 end
 
+--- 底栏只放页签，叠在壁纸上。键皮不是首页上的东西。
 local function homeFooter(spec, inner)
     local t = UITheme.current()
-    local gap = UITheme.px(t.space.xs)
+    local row = imageRow(spec.tabs, UITheme.px(22), inner, UITheme.px(t.space.sm))
+    if not row then return nil end
     local col = VerticalGroup:new{ align = "center" }
-    local keys = imageRow(spec.keys, UITheme.px(28), inner, gap)
-    if keys then col[#col + 1] = keys end
-    local tabs = imageRow(spec.tabs, UITheme.px(26), inner, gap)
-    if tabs then
-        if #col > 0 then col[#col + 1] = VerticalSpan:new{ width = gap } end
-        col[#col + 1] = tabs
-    end
-    if #col == 0 then return nil end
-    return Box:new{
-        style = { bg = t.color.page, border = 0 },
-        width = inner, padding = UITheme.px(t.space.xs),
-        col,
-    }
+    col[#col + 1] = row
+    col[#col + 1] = VerticalSpan:new{ width = UITheme.px(t.space.sm) }
+    return col
 end
 
-local function device(w, h, bg_path, column, footer, fill)
+local function device(w, h, bg_path, column, footer, fill, contain, align_top)
     local t = UITheme.current()
     return Box:new{
         style = {
@@ -358,9 +344,10 @@ local function device(w, h, bg_path, column, footer, fill)
         width = w, height = h, padding = 0,
         Screen:new{
             dimen = Geom:new{ w = w, h = h },
-            bg = wallpaper(bg_path, w, h),
+            bg = wallpaper(bg_path, w, h, contain),
             column = column,
             footer = footer,
+            align_top = align_top,
         },
     }
 end
@@ -421,12 +408,13 @@ function M.scene(name, width)
         if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
         if kind == "home" then
             local spec = plan.home
-            local bare = not spec.wallpaper and #spec.blocks == 0 and #spec.tabs == 0 and #spec.keys == 0
+            local bare = not spec.wallpaper and #spec.blocks == 0 and #spec.tabs == 0
             row[#row + 1] = labeled(_("首页"), device(
                 each, h, spec.wallpaper,
                 homeColumn(spec, conf, inner, h),
                 homeFooter(spec, inner),
-                bare and spec.accent or nil
+                bare and spec.accent or nil,
+                spec.contain, true
             ), each)
         else
             local spec = plan.lock
