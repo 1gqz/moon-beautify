@@ -94,6 +94,72 @@ local function blit(bb, src, dx, dy, sx, sy, sw, sh)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 
+--- 键皮圆角大约占短边的这比例。填满裁切吃进这段时，圆角边框就没了。
+local RIM = 0.18
+local decodedAt
+
+local function stretchBlit(dest, src, dx, dy, dw, dh, sx, sy, sw, sh)
+    if dw < 1 or dh < 1 or sw < 1 or sh < 1 then return end
+    if sw == dw and sh == dh then
+        blit(dest, src, dx, dy, sx, sy, sw, sh)
+        return
+    end
+    local tmp = Blitbuffer.new(sw, sh, src:getType())
+    tmp:blitFrom(src, 0, 0, sx, sy, sw, sh)
+    local scaled = tmp:scale(dw, dh)
+    tmp:free()
+    blit(dest, scaled, dx, dy, 0, 0, dw, dh)
+    scaled:free()
+end
+
+--- 宽键或高键：四角原样，四边单方向拉，中间双向拉。圆角边框不再被裁掉。
+---@return boolean 画过了。比例接近正方形时返回 false，调用方继续走填满裁切。
+local function paintSlice(bb, x, y, w, h, path)
+    local iw, ih = nativeSize(path)
+    if not iw or iw < 1 or ih < 1 then return false end
+    local fill = math.max(w / iw, h / ih)
+    local crop_x = (iw * fill - w) / 2
+    local crop_y = (ih * fill - h) / 2
+    local rim = math.min(iw, ih) * RIM * fill
+    if crop_x <= rim * 0.75 and crop_y <= rim * 0.75 then return false end
+
+    local key = fileKey(path) .. "#slice#" .. w .. "x" .. h
+    local hit = cache[key]
+    local out = hit and hit[1]
+    if not out then
+        local cap_src = math.max(2, math.floor(math.min(iw, ih) * RIM))
+        local corner = math.floor(math.min(w, h) * RIM)
+        corner = math.max(2, math.min(corner, math.floor((w - 2) / 2), math.floor((h - 2) / 2)))
+        local scale = corner / cap_src
+        local dw = math.max(corner * 2 + 1, math.ceil(iw * scale))
+        local dh = math.max(corner * 2 + 1, math.ceil(ih * scale))
+        local src = decodedAt(path, dw, dh)
+        if not src then return false end
+        dw, dh = src:getWidth(), src:getHeight()
+        local c = math.min(corner, math.floor((dw - 1) / 2), math.floor((dh - 1) / 2),
+            math.floor((w - 1) / 2), math.floor((h - 1) / 2))
+        if c < 2 then return false end
+        out = Blitbuffer.new(w, h, src:getType())
+        local function piece(dx, dy, pw, ph, sx, sy, sw, sh)
+            stretchBlit(out, src, dx, dy, pw, ph, sx, sy, sw, sh)
+        end
+        local mw, mh = w - 2 * c, h - 2 * c
+        local smw, smh = dw - 2 * c, dh - 2 * c
+        piece(0, 0, c, c, 0, 0, c, c)
+        piece(w - c, 0, c, c, dw - c, 0, c, c)
+        piece(0, h - c, c, c, 0, dh - c, c, c)
+        piece(w - c, h - c, c, c, dw - c, dh - c, c, c)
+        piece(c, 0, mw, c, c, 0, smw, c)
+        piece(c, h - c, mw, c, c, dh - c, smw, c)
+        piece(0, c, c, mh, 0, c, c, smh)
+        piece(w - c, c, c, mh, dw - c, c, c, smh)
+        piece(c, c, mw, mh, c, c, smw, smh)
+        cache[key] = { out, w, h }
+    end
+    blit(bb, out, x, y, 0, 0, w, h)
+    return true
+end
+
 --- 取（缩放好的）源图，带缓存
 ---@param path string
 ---@param mode string
@@ -114,7 +180,7 @@ local function prepared(path, mode, w, h)
 end
 
 --- 取「整图解码到 dw×dh」的源，带缓存（选区裁切复用）
-local function decodedAt(path, dw, dh)
+function decodedAt(path, dw, dh)
     local key = fileKey(path) .. "#crop#" .. dw .. "x" .. dh
     local hit = cache[key]
     if hit then return hit[1], hit[2], hit[3] end
@@ -184,7 +250,12 @@ function Layer:paintTo(bb, x, y)
         if self.contain then
             -- 先用页面底色铺满方框，避免透明图片/留白处露出下面的图层
             local t = Theme.current()
-            bb:paintRect(x, y, w, h, Blitbuffer.Color8(Theme.color(t.color.page)))
+            local page = Theme.color(t.color.page)
+            if Theme.isRgb(page) then
+                bb:paintRectRGB32(x, y, w, h, page)
+            else
+                bb:paintRect(x, y, w, h, page)
+            end
             local src, sw, sh = prepared(self.src, "fit", w, h)
             if src then
                 -- fit 解码尺寸取整可能比目标多 1 像素，夹住避免画出方框、原点为负
@@ -193,6 +264,9 @@ function Layer:paintTo(bb, x, y)
                 local dy = y + math.max(0, math.floor((h - sh) / 2))
                 blit(bb, src, dx, dy, 0, 0, sw, sh)
             end
+            return
+        end
+        if self.slice and not self.focus and paintSlice(bb, x, y, w, h, self.src) then
             return
         end
         if self.focus then
@@ -216,8 +290,9 @@ end
 ---@param anchor table|nil { x = 0..1, y = 0..1 } fill 模式下裁切焦点，缺省居中 { x = 0.5, y = 0.5 }
 ---@param focus table|nil { x, y, w, h } 选区（0..1），给出时优先于 mode/anchor，把选区铺满目标
 ---@param contain boolean|nil true=整图完整显示（等比缩放留白、不裁切、忽略选区），缺省 false
+---@param slice boolean|nil true=宽高差一截时改九宫格拉伸，保住圆角边框。只给键皮用
 ---@return table
-function Bg.layer(path, w, h, mode, anchor, focus, contain)
+function Bg.layer(path, w, h, mode, anchor, focus, contain, slice)
     if not Bg.MODES[mode] then mode = "stretch" end
     local ax = anchor and tonumber(anchor.x) or 0.5
     local ay = anchor and tonumber(anchor.y) or 0.5
@@ -229,7 +304,8 @@ function Bg.layer(path, w, h, mode, anchor, focus, contain)
               w = tonumber(focus.w) or 1, h = tonumber(focus.h) or 1 }
     end
     return Layer:new{ dimen = Geom:new{ w = w, h = h }, src = path, mode = mode,
-        anchor_x = ax, anchor_y = ay, focus = f, contain = contain and true or false }
+        anchor_x = ax, anchor_y = ay, focus = f, contain = contain and true or false,
+        slice = slice and true or false }
 end
 
 --- 清缓存（配置改了尺寸/图，旧缓存留着也不会错，只是浪费内存）

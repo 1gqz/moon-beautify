@@ -109,8 +109,13 @@ local function patchTabbar()
             local copy, changed = {}, false
             for i, tab in ipairs(opts.tabs) do
                 local path = map[tab.id]
+                if path == nil and tab.owner then path = map[tab.owner] end
                 if type(path) == "string" and path ~= "" then
-                    copy[i] = { id = tab.id, text = tab.text, icon = path, owner = tab.owner, after = tab.after }
+                    local cell = {}
+                    for k, v in pairs(tab) do cell[k] = v end
+                    -- 月读原生长按换的 icon_file 优先级高于 icon，主题图要盖过它
+                    cell.icon, cell.icon_file = path, nil
+                    copy[i] = cell
                     changed = true
                 else
                     copy[i] = tab
@@ -324,9 +329,15 @@ end
 --- 补丁 6：输入法键盘背景 + 按键皮肤/透明度。
 --- 两个 hook 点：
 ---   1) CenterContainer.paintTo（整个键盘绘制）：铺背景图
----   2) 按键内部 FrameContainer.paintTo（key[1]）：皮肤图 / 关白底 / 半透明提亮 / 格子边框常驻。
+---   2) 按键内部 FrameContainer.paintTo（key[1]）：皮肤图 / 关白底 / 半透明提亮。
 ---      必须挂在 FrameContainer 而不是 VirtualKey：点击高亮时 KOReader 用
 ---      widgetRepaint(self[1]) 只重绘按键自身，绕过 VirtualKey.paintTo。
+--- 键与键之间的分隔由主题底图和键皮负责，不再画系统黑边框。
+--- 候选条是月读 Strip 自己铺的灰底，这里只在它铺底的那一下换成主题底图，
+--- 两端翻页键铺功能键皮。不改候选条的词和点击。
+--- bb 是 BlitBuffer 的 cdata。paintRect 在元表上，写到 bb 上会直接崩。
+--- LuaJIT 把 cdata 的 __index 收成了 C 函数，元表也换不了。
+--- 画的时候传一个替身：只拦截 paintRect，其余方法仍打到原来的 bb。
 --- 不碰 widget 树结构：候选词条依赖 kb[1][1][1][1] 固定链、kb.layout 导航。
 local function patchKeyboard()
     local VK = require("ui/widget/virtualkeyboard")
@@ -348,9 +359,115 @@ local function patchKeyboard()
         return a
     end
 
+    local stripHooked = false
+    local function hookStrip()
+        if stripHooked then return end
+        local ok, Strip = pcall(require, "features.ime.strip")
+        if not ok or type(Strip) ~= "table" or type(Strip.paintTo) ~= "function" then return end
+        stripHooked = true
+        -- 候选条贴左边时 dimen.x 是 0。月读用 `not d.x` 判断「还没布局」，
+        -- 0 被当成没布局，◀ ▶ 和候选词的点击全部丢掉。
+        local orig_event = Strip.handleEvent
+        if type(orig_event) == "function" then
+            function Strip:handleEvent(event)
+                local d = self.dimen
+                if not (d and d.x == 0 and self.painted) then
+                    return orig_event(self, event)
+                end
+                d.x = 0.5
+                local ok, ret = pcall(orig_event, self, event)
+                d.x = 0
+                if not ok then error(ret) end
+                return ret
+            end
+        end
+        local function navSrc(src)
+            if type(src) ~= "string" then return src end
+            local alt = src:gsub("ime_func%.png$", "ime_nav.png")
+            if alt == src then return src end
+            local f = io.open(alt, "rb")
+            if not f then return src end
+            f:close()
+            return alt
+        end
+        local orig = Strip.paintTo
+        function Strip:paintTo(bb, x, y)
+            local item = imeItem()
+            local skin = Regions.skin(item, "func")
+            local origPaint = type(bb) == "cdata" and bb.paintRect or nil
+            if (not hasBg(item) and not skin) or type(origPaint) ~= "function" then
+                return orig(self, bb, x, y)
+            end
+            local d = self.dimen
+            local Bg = require("moonbeautify.render.bg")
+            local function paintRect(_, px, py, w, h, color, setter)
+                -- 整条底：换成键盘底图。两端 ◀ ▶ 用无爪印的键面，箭头还是原来的字。
+                if d and w == d.w and h == d.h then
+                    if hasBg(item) then
+                        pcall(function()
+                            Bg.layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, px, py)
+                        end)
+                    else
+                        origPaint(bb, px, py, w, h, color, setter)
+                    end
+                    if skin then
+                        local cells = self.cells
+                        local nav = cells and { cells[1], cells[#cells] } or {}
+                        for _n, cell in ipairs(nav) do
+                            local r = cell and cell.dimen
+                            if r and r.w and r.w > 0 and r.h and r.h > 0 then
+                                pcall(function()
+                                    Bg.layer(navSrc(skin.src), r.w, r.h, nil, nil, skin.focus, nil, true):paintTo(bb, r.x, r.y)
+                                end)
+                            end
+                        end
+                    end
+                    return
+                end
+                -- 底部分割线是系统灰边，主题自己负责分隔。
+                if d and h == 1 and w == d.w then return end
+                return origPaint(bb, px, py, w, h, color, setter)
+            end
+            -- 不可翻页的 ◀ ▶ 用系统灰画。灰在橙色键面上跳，改成键皮同色系的深棕。
+            local warm = require("ffi/blitbuffer").ColorRGB32(132, 58, 28, 255)
+            local function grayArrow(color)
+                if type(color) ~= "cdata" or type(color.getColor8) ~= "function" then return false end
+                local ok, c = pcall(function() return color:getColor8() end)
+                local a = ok and c and c.a
+                return a ~= nil and a > 0x80 and a < 0xE0
+            end
+            local proxy = setmetatable({}, {
+                __index = function(_, key)
+                    if key == "paintRect" then return paintRect end
+                    if key == "colorblitFrom" then
+                        return function(_, source, dx, dy, ox, oy, bw, bh, color)
+                            if grayArrow(color) then
+                                local painted = pcall(function()
+                                    bb:colorblitFromRGB32(source, dx, dy, ox, oy, bw, bh, warm)
+                                end)
+                                if painted then return end
+                            end
+                            return bb:colorblitFrom(source, dx, dy, ox, oy, bw, bh, color)
+                        end
+                    end
+                    local v = bb[key]
+                    if type(v) ~= "function" then return v end
+                    return function(_, ...) return v(bb, ...) end
+                end,
+            })
+            return orig(self, proxy, x, y)
+        end
+    end
+
     local orig_addKeys = VK.addKeys
     VK.addKeys = function(self, ...)
+        hookStrip()
         orig_addKeys(self, ...)
+        local item = imeItem()
+        if hasBg(item) or Regions.anySkin(item) then
+            local frame = self[1] and self[1][1]
+            if type(frame) == "table" then frame.bordersize = 0 end
+        end
         -- 关掉按键点击闪烁：invert() 会画出 focus 高亮（白格子），并在 e-ink 上
         -- 经 yieldToEPDC 保持那一帧，导致"按完格子发白"。有背景或按键美化时逐个关，
         -- 不改 KOReader 全局的 flash_keyboard 设置。
@@ -407,12 +524,17 @@ local function patchKeyboard()
                                 local skin = Regions.skin(item, region)
                                 local alpha = keyAlpha(item)
                                 local bg = rawget(widget, "background")
+                                -- FrameContainer 的 dimen 是 paintTo 里才写上的。键盘通常只画一次，
+                                -- 第一次 dimen 还是 nil，键皮被跳过，只剩键盘底图从缝里露出来。
                                 local d = widget.dimen
-                                if (skin or alpha > 0) and type(bg) == "cdata" and d then
+                                if not (d and d.w and d.w > 0 and d.h and d.h > 0) then
+                                    d = widget:getSize()
+                                end
+                                if (skin or alpha > 0) and type(bg) == "cdata" and d and d.w > 0 and d.h > 0 then
                                     if skin then
                                         pcall(function()
                                             require("moonbeautify.render.bg").layer(
-                                                skin.src, d.w, d.h, nil, nil, skin.focus
+                                                skin.src, d.w, d.h, nil, nil, skin.focus, nil, true
                                             ):paintTo(bb, fx, fy)
                                         end)
                                     end
@@ -422,16 +544,11 @@ local function patchKeyboard()
                                             pcall(function() bb:lightenRect(fx, fy, d.w, d.h, white) end)
                                         end
                                     end
-                                    -- 关白底（false 短路 if self.background），格子用常驻内边框
-                                    local saved_bg, saved_inner = bg, widget.inner_bordersize
+                                    -- 关白底。不画内边框：格子线由主题底图和键皮负责。
+                                    local saved_bg = bg
                                     widget.background = false
-                                    local focus_bs = type(key) == "table" and key.focused_bordersize or nil
-                                    if type(focus_bs) == "number" and focus_bs > 0 then
-                                        widget.inner_bordersize = focus_bs
-                                    end
                                     local ok, err = pcall(orig_frame_paint, widget, bb, fx, fy)
                                     widget.background = saved_bg
-                                    widget.inner_bordersize = saved_inner
                                     if not ok then error(err) end
                                 else
                                     return orig_frame_paint(widget, bb, fx, fy)
