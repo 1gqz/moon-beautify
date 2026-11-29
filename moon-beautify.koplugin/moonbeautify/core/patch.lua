@@ -381,21 +381,28 @@ local function patchKeyboard()
                 return ret
             end
         end
-        local function navSrc(src)
-            if type(src) ~= "string" then return src end
-            local alt = src:gsub("ime_func%.png$", "ime_nav.png")
-            if alt == src then return src end
-            local f = io.open(alt, "rb")
-            if not f then return src end
-            f:close()
-            return alt
+        --- 候选翻页优先用单独选的 nav。没选时，功能键皮旁边如果有 ime_nav.png 就用那张。
+        local function navSkinOf(item, func_skin)
+            local nav = Regions.skin(item, "nav")
+            if nav then return nav.src, nav.focus end
+            if type(func_skin) ~= "table" or type(func_skin.src) ~= "string" then return nil end
+            local alt = func_skin.src:gsub("ime_func%.png$", "ime_nav.png")
+            if alt ~= func_skin.src then
+                local f = io.open(alt, "rb")
+                if f then
+                    f:close()
+                    return alt, func_skin.focus
+                end
+            end
+            return func_skin.src, func_skin.focus
         end
         local orig = Strip.paintTo
         function Strip:paintTo(bb, x, y)
             local item = imeItem()
             local skin = Regions.skin(item, "func")
+            local nav_src, nav_focus = navSkinOf(item, skin)
             local origPaint = type(bb) == "cdata" and bb.paintRect or nil
-            if (not hasBg(item) and not skin) or type(origPaint) ~= "function" then
+            if (not hasBg(item) and not skin and not nav_src) or type(origPaint) ~= "function" then
                 return orig(self, bb, x, y)
             end
             local d = self.dimen
@@ -410,14 +417,14 @@ local function patchKeyboard()
                     else
                         origPaint(bb, px, py, w, h, color, setter)
                     end
-                    if skin then
+                    if nav_src then
                         local cells = self.cells
                         local nav = cells and { cells[1], cells[#cells] } or {}
                         for _n, cell in ipairs(nav) do
                             local r = cell and cell.dimen
                             if r and r.w and r.w > 0 and r.h and r.h > 0 then
                                 pcall(function()
-                                    Bg.layer(navSrc(skin.src), r.w, r.h, nil, nil, skin.focus, nil, true):paintTo(bb, r.x, r.y)
+                                    Bg.layer(nav_src, r.w, r.h, nil, nil, nav_focus, nil, true):paintTo(bb, r.x, r.y)
                                 end)
                             end
                         end

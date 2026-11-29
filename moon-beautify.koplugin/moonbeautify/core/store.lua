@@ -23,7 +23,7 @@
   rows         table   并排组合：{ { 组件id, 组件id }, ... }，同一页的同组成员合成一行
   ime_bg       table   输入法美化（分区键皮，借鉴搜狗分区）：
                        src / veil / focus     键盘大背景、内容提亮 0-100、取景选区
-                       regions               { letter/number/space/symbol/func = { src, focus } }
+                       regions               { letter/number/space/symbol/func/nav = { src, focus } }
                        key_src / key_focus   旧字段，等同 regions.letter（兼容）
                        key_alpha             0-100 按键透明度（全区共用）
   last_dir     string  上一次选图用过的目录；没单独配路径的选图器都从这里打开（与界面壁纸共用）

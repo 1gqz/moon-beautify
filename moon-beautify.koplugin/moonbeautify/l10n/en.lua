@@ -296,6 +296,7 @@ return {
     ["分区"] = "Zones",
     ["分区键皮 · 布局预览"] = "Zoned key skins · layout preview",
     ["功能键"] = "Function keys",
+    ["候选翻页"] = "Candidate paging",
     ["字母键"] = "Letter keys",
     ["已设%1皮肤"] = "Set %1 skin",
     ["按键分区"] = "Key zones",

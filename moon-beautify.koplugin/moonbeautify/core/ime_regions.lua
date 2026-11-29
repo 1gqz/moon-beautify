@@ -7,6 +7,7 @@ KOReader 全键盘对应关系：
   space   空格
   symbol  符号 / 标点
   func    功能键（Shift / 删除 / 回车 / SYM / 语言 / 方向）
+  nav     候选条两端翻页键。不是键盘上的键，只在分区列表里选图。
 
 配置在 ime_bg.regions[id] = { src, focus }；旧 key_src 视作 letter。
 
@@ -18,7 +19,7 @@ local _ = require("moonbeautify.l10n")
 local M = {}
 
 --- 有序分区（设置 / 图例用）
-M.ORDER = { "letter", "number", "space", "symbol", "func" }
+M.ORDER = { "letter", "number", "space", "symbol", "func", "nav" }
 
 M.LABEL = {
     letter = _("字母键"),
@@ -26,6 +27,7 @@ M.LABEL = {
     space = _("空格键"),
     symbol = _("符号键"),
     func = _("功能键"),
+    nav = _("候选翻页"),
 }
 
 --- 功能键标签（KOReader 虚拟键盘常用符号）

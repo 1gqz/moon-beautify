@@ -631,6 +631,27 @@ local function foldNativeTabIcons(conf)
     end
 end
 
+--- 候选翻页没单独选图时，功能键皮旁边的 ime_nav.png 就是正在用的那张。
+--- 写进这份快照再收编，打包才带得走。已经选了别的图就不覆盖。
+local function adoptNav(conf)
+    local bg = type(conf) == "table" and conf.ime_bg or nil
+    if type(bg) ~= "table" then return end
+    local regions = bg.regions
+    local nav = type(regions) == "table" and regions.nav or nil
+    if type(nav) == "table" and type(nav.src) == "string" and nav.src ~= "" then return end
+    local func_skin = type(regions) == "table" and regions.func or nil
+    local src = type(func_skin) == "table" and func_skin.src or nil
+    if type(src) ~= "string" then return end
+    local alt = src:gsub("ime_func%.png$", "ime_nav.png")
+    if alt == src or lfs.attributes(alt, "mode") ~= "file" then return end
+    if type(bg.regions) ~= "table" then bg.regions = {} end
+    local focus
+    if type(func_skin.focus) == "table" then
+        focus = { x = func_skin.focus.x, y = func_skin.focus.y, w = func_skin.focus.w, h = func_skin.focus.h }
+    end
+    bg.regions.nav = { src = alt, focus = focus }
+end
+
 --- 把当前配置存成主题（同名覆盖）。只生成快照，不改变应用中的主题。
 ---@param name string
 ---@param meta { author?: string, pack_version?: string, font?: boolean, font_remote?: table }|nil
@@ -655,6 +676,7 @@ function Theme.save(name, meta)
     if not lfs.mkdir(newAssets) then return false, _("建不了 assets 目录") end
     local conf = snapshotConf()
     foldNativeTabIcons(conf)
+    adoptNav(conf)
     local copied, first, cerr = collectAssets(conf, newAssets)
     -- 存档里保留 @assets/ 相对引用：应用/读取部件时才换成当前主题目录的绝对路径，
     -- 这样导出的 zip 在别的设备上也不会断图。

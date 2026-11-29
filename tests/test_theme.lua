@@ -521,6 +521,31 @@ T.test("theme: 彩色部件带上饱和度，老主题没存饱和度不动用�
     package.loaded[MOD] = saved
 end)
 
+T.test("theme: 候选翻页单独选的图会收进主题，没选时带上旁边的 ime_nav", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local dir = T.tmpdir()
+    T.write(dir .. "/ime_func.png", "FUNC")
+    T.write(dir .. "/ime_nav.png", "NAV")
+    T.conf.ime_bg = { regions = { func = { src = dir .. "/ime_func.png" } } }
+    T.ok(Theme.save("A", META))
+    T.eq(T.read(root .. "/A/assets/ime_func.png"), "FUNC")
+    T.eq(T.read(root .. "/A/assets/ime_nav.png"), "NAV")
+    local saved = T.read(root .. "/A/theme.lua")
+    T.ok(saved:find('"@assets/ime_nav.png"', 1, true), "没选也要把旁边的翻页键皮写进主题")
+    T.eq(T.conf.ime_bg.regions.nav, nil, "收编只改快照，不改当前配置")
+
+    T.write(dir .. "/arrows.png", "ARR")
+    T.conf.ime_bg = { regions = {
+        func = { src = dir .. "/ime_func.png" },
+        nav = { src = dir .. "/arrows.png" },
+    } }
+    T.ok(Theme.save("B", META))
+    T.eq(T.read(root .. "/B/assets/arrows.png"), "ARR")
+    T.eq(T.read(root .. "/B/assets/ime_nav.png"), nil)
+    T.ok(T.read(root .. "/B/theme.lua"):find('"@assets/arrows.png"', 1, true), "选中的翻页键皮应改成 @assets 引用")
+end)
+
 T.test("theme: 保存和应用都记住主题名，供下次保存预填", function()
     local root = T.tmpdir()
     Theme.setRoot(root)
