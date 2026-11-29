@@ -88,8 +88,17 @@ local function scaledSize(iw, ih, w, h, mode)
     return w, h
 end
 
+--- 软件夜间屏幕带 inverse。缓存图没跟上时，整页背景的 alphablit 退回 Lua，切一页要数秒。
+local function alignInverse(dest, src)
+    if not (dest.getInverse and src.setInverse and src.invertRect) then return end
+    if dest:getInverse() == src:getInverse() then return end
+    src:invertRect(0, 0, src:getWidth(), src:getHeight())
+    src:setInverse(dest:getInverse())
+end
+
 --- 把 src 的一块 blit 到 bb（优先 alpha 混合，失败退回直接拷贝）
 local function blit(bb, src, dx, dy, sx, sy, sw, sh)
+    alignInverse(bb, src)
     local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end

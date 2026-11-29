@@ -237,11 +237,21 @@ Painted.is_badge = true
 local live = setmetatable({}, { __mode = "k" })
 local running = false
 
+--- 软件夜间屏幕 inverse=1。标志不一致时 C 的 alphablit 整块退回 Lua，
+--- 两个 400 见方的吧唧一次全屏重绘要数秒。只把标志对齐，像素保持原色。
+---@param dest table
+---@param src table
+local function alignInverse(dest, src)
+    if not (dest.getInverse and src.setInverse) then return end
+    local inv = dest:getInverse()
+    if inv ~= src:getInverse() then src:setInverse(inv) end
+end
+
 function Painted:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     if self.buf then
-        -- 缓冲是 BB8A：没画到的角落 alpha=0，alphablitFrom 按透明度混合，
-        -- 形状外的角落和吧唧周边（外圈环之外的空隙）都透出壁纸
+        -- 没画到的角落 alpha=0，alphablitFrom 按透明度混合，形状外透出壁纸。
+        alignInverse(bb, self.buf)
         bb:alphablitFrom(self.buf, x, y, 0, 0, self.dimen.w, self.dimen.h)
     end
     self._screen = Geom:new{ x = x, y = y, w = self.dimen.w, h = self.dimen.h }
@@ -255,7 +265,8 @@ function Painted:getSize() return self.dimen end
 function Painted:free()
     live[self] = nil
     self._screen = nil
-    if self.buf then
+    -- 切页会拆掉首页再重建。合成结果留在缓存里，这里释放会让下一次切回来重算整张。
+    if self.buf and not self._shared then
         self.buf:free()
         self.buf = nil
     end
@@ -561,6 +572,39 @@ end
 
 
 
+-- 切回首页会新建控件。静态吧唧的底图只跟图和形状有关，留最近几张，别每次逐像素重算。
+local shared_buf = {}
+
+local function plateKey(src, d, shape, ring, ax, ay, focus, overlay, effects)
+    local mtime = require("libs/libkoreader-lfs").attributes(src, "modification") or 0
+    local fx, fy, fw, fh = 0, 0, 0, 0
+    if focus then fx, fy, fw, fh = focus.x or 0, focus.y or 0, focus.w or 0, focus.h or 0 end
+    local eff = ""
+    if effects then
+        local names = {}
+        for name in pairs(effects) do names[#names + 1] = name end
+        table.sort(names)
+        eff = table.concat(names, ",")
+    end
+    return table.concat({
+        src, tostring(mtime), d, shape or "", tostring(ring or ""),
+        ax, ay, fx, fy, fw, fh, overlay or "", eff, Color.modeKey(),
+    }, "\0")
+end
+
+local function takeShared(key)
+    for _i, item in ipairs(shared_buf) do
+        if item.key == key then return item.buf end
+    end
+end
+
+local function keepShared(key, buf)
+    shared_buf[#shared_buf + 1] = { key = key, buf = buf }
+    if #shared_buf <= 6 then return end
+    local old = table.remove(shared_buf, 1)
+    if old.buf then old.buf:free() end
+end
+
 --- 造一个吧唧控件
 ---@param w number 可用宽
 ---@param h number 可用高
@@ -620,6 +664,21 @@ function Badge.widget(w, h, src, opts)
         frame = frames and 1 or nil,
         animated = (effects ~= nil) or (period > 0) or (frames ~= nil),
     }
+    if not widget.animated then
+        local key = plateKey(src, d, widget.shape, ring, ax, ay, widget.focus, widget.overlay, effects)
+        local buf = takeShared(key)
+        if buf then
+            widget.buf = buf
+            widget._shared = true
+            return widget
+        end
+        if not compose(widget) then return nil end
+        if widget.buf then
+            widget._shared = true
+            keepShared(key, widget.buf)
+        end
+        return widget
+    end
     if not compose(widget) then
         -- 动图解码失败：退回静态渲染再试一次
         if frames then
