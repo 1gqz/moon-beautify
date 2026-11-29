@@ -752,6 +752,27 @@ end
 
 local M = {}
 
+--- 当前输入法的键位。主题预览按这个画，不另做一排色块。
+---@return { label: string, factor: number, region: string }[][]
+function M.rows()
+    local keys = loadKeys()
+    if type(keys) ~= "table" then return {} end
+    local rows = {}
+    for i = 1, #keys do
+        local row = {}
+        for j = 1, #keys[i] do
+            local label, factor, region = cellInfo(i, j, keys)
+            row[#row + 1] = {
+                label = tostring(label),
+                factor = tonumber(factor) or 1,
+                region = region,
+            }
+        end
+        if #row > 0 then rows[#rows + 1] = row end
+    end
+    return rows
+end
+
 ---@param desktop table|nil
 ---@param parent table|nil
 function M.show(desktop, parent)
