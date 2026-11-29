@@ -601,6 +601,38 @@ T.test("preview: 首页按布局把并排吧唧排成一行，锁屏单独成屏
     T.eq(plan.home.font, "楷体")
     T.eq(plan.home.accent, 0xE67E22)
     T.eq(plan.lock, { image = "lk.png", message = "再睡五分钟", accent = 0xE67E22 })
+    T.eq(plan.pages, {})
+    T.eq(plan.ime, {
+        keys = { "a.png", "b.png" },
+        regions = { letter = "a.png", space = "b.png" },
+    })
+    T.eq(plan.chrome, 0xE67E22)
+end)
+
+T.test("preview: 各页壁纸和候选翻页各自入账，首页不收它们", function()
+    local plan = require("moonbeautify.ui.theme_preview").layout({
+        { slot = "wallpaper", type = "wallpaper", conf = {
+            wallpaper_image_home = "h.png",
+            wallpaper_image_library = "lib.png",
+            wallpaper_image_reader = "r.png",
+            wallpaper_contain_reader = true,
+        } },
+        { slot = "ime", type = "ime", conf = { ime_bg = {
+            src = "bg.png",
+            regions = { letter = { src = "a.png" }, nav = { src = "n.png" } },
+        } } },
+    })
+    T.eq(plan.home.wallpaper, "h.png")
+    T.eq(plan.pages, {
+        { id = "library", path = "lib.png", contain = false },
+        { id = "reader", path = "r.png", contain = true },
+    })
+    T.eq(plan.ime, {
+        bg = "bg.png",
+        keys = { "a.png", "n.png" },
+        regions = { letter = "a.png", nav = "n.png" },
+    })
+    T.eq(plan.chrome, nil)
 end)
 
 T.test("theme: 阅读排版保存纸色和边距，开着的书立刻重排", function()

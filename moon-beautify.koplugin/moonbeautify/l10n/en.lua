@@ -168,6 +168,7 @@ return {
 
     -- 底栏图标
     ["图书馆"] = "Library",
+    ["书架"] = "Shelf",
     ["书城"] = "Store",
     ["统计"] = "Stats",
     ["设置"] = "Settings",
@@ -314,6 +315,8 @@ return {
     ["键盘布局"] = "Keyboard layout",
     ["英文"] = "English",
     ["主题色"] = "Theme color",
+    ["弹窗"] = "Dialogs",
+    ["阅读页"] = "Reader",
     ["彩色"] = "Color",
     ["自定义…"] = "Custom…",
     ["自定义主题色"] = "Custom theme color",
