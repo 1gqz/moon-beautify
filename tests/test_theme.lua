@@ -1,5 +1,6 @@
 local T = require("helper")
 local Theme = require("moonbeautify.themes.theme")
+local META = { author = "tester", pack_version = "1.0" }
 
 local function badgeOf(name)
     for _, p in ipairs(Theme.parts(name)) do
@@ -21,10 +22,10 @@ T.test("theme: 覆盖保存引用自身 assets 的主题不丢图", function()
     local img = T.tmpdir() .. "/cat.png"
     T.write(img, "PNG")
     T.conf.badge_src = img
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     -- 当前配置改成指向主题自己的存档图，再存一次
     T.conf.badge_src = root .. "/A/assets/cat.png"
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.eq(T.read(root .. "/A/assets/cat.png"), "PNG")
     T.ok(T.read(root .. "/A/theme.lua"):find('"@assets/cat.png"', 1, true), "存档应使用 @assets 引用")
     T.eq(T.read(root .. "/A/.theme-new.lua"), nil)
@@ -41,7 +42,7 @@ T.test("theme: 选图器能选的 svg 和图片文件夹都收进主题", functi
     T.write(src .. "/frames/1.jpg", "J1")
     T.conf.badge_src = src .. "/icon.svg"
     T.conf.frame_dir = src .. "/frames"
-    T.ok(Theme.save("S"))
+    T.ok(Theme.save("S", META))
     T.eq(T.read(root .. "/S/assets/icon.svg"), "<svg/>")
     T.eq(T.read(root .. "/S/assets/frames/1.jpg"), "J1")
     local saved = T.read(root .. "/S/theme.lua")
@@ -56,12 +57,12 @@ T.test("theme: 目录不可写时保存失败且旧存档完好", function()
     local img = T.tmpdir() .. "/a.png"
     T.write(img, "A")
     T.conf.badge_src = img
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     local before = T.read(root .. "/A/theme.lua")
     T.chmod(555, root .. "/A")
     T.conf.badge_src = img:gsub("a%.png$", "b.png")
     T.write(T.conf.badge_src, "B")
-    local ok = Theme.save("A")
+    local ok = Theme.save("A", META)
     T.chmod(755, root .. "/A")
     T.eq(ok, false)
     T.eq(T.read(root .. "/A/theme.lua"), before)
@@ -75,7 +76,7 @@ T.test("theme: updatePartConf 改写部件并保留其他部件", function()
     T.write(dir .. "/b.png", "B")
     T.conf.badge_src = dir .. "/a.png"
     T.conf.badge2_src = dir .. "/b.png"
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.ok(Theme.updatePartConf("A", "badge1", { badge_src = "/elsewhere/a.png" }))
     T.eq(badgeOf("A"), "/elsewhere/a.png")
     local b2
@@ -104,7 +105,7 @@ T.test("theme: unsaved 识别没存进主题的外观配置", function()
     T.write(img, "A")
     T.conf.badge_src = img
     T.eq(Theme.unsaved(), true)
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.ok(Theme.apply("A"))
     T.eq(Theme.unsaved(), false)
     T.conf.badge_scale = 2
@@ -118,7 +119,7 @@ T.test("theme: 改过壁纸再应用带壁纸的主题算有未保存修改", fu
     T.write(src .. "/w.png", "W")
     T.write(src .. "/x.png", "X")
     T.native["features.wallpaper"] = { wallpaper_enabled = true, wallpaper_custom_image = src .. "/w.png" }
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.ok(Theme.apply("A"))
     local wp = T.native["features.wallpaper"]
     T.eq(wp.wallpaper_custom_image, root .. "/A/assets/w.png")
@@ -134,7 +135,7 @@ T.test("theme: 没有应用中的主题时，壁纸会被目标主题覆盖也�
     local src = T.tmpdir()
     T.write(src .. "/w.png", "W")
     T.native["features.wallpaper"] = { wallpaper_enabled = true, wallpaper_custom_image = src .. "/w.png" }
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.native["features.wallpaper"] = { wallpaper_enabled = false }
     T.eq(Theme.unsaved("A"), true)
 end)
@@ -146,7 +147,7 @@ T.test("theme: 壁纸部件启用再停用还原原来的壁纸", function()
     T.write(src .. "/w.png", "W")
     T.write(src .. "/mine.png", "M")
     T.native["features.wallpaper"] = { wallpaper_enabled = true, wallpaper_custom_image = src .. "/w.png" }
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.native["features.wallpaper"] = { wallpaper_enabled = true, wallpaper_custom_image = src .. "/mine.png" }
     T.ok(Theme.applyPart("A", "wallpaper", true))
     T.eq(T.native["features.wallpaper"].wallpaper_custom_image, root .. "/A/assets/w.png")
@@ -163,7 +164,7 @@ T.test("theme: 存档的整包 conf 由部件拼出，改部件后两边一致",
     T.write(src .. "/a.png", "A")
     T.conf.badge_src = src .. "/a.png"
     T.conf.badge_scale = 2
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     T.ok(Theme.updatePartConf("A", "badge1", { badge_src = "/elsewhere/a.png", badge_scale = 3 }))
     local data = dofile(root .. "/A/theme.lua")
     T.eq(data.conf, { badge_src = "/elsewhere/a.png", badge_scale = 3 })
@@ -181,7 +182,7 @@ T.test("theme: 删部件回收没人用的图，保留其他部件和当前设�
     T.conf.badge_src = src .. "/a.png"
     T.conf.badge2_src = src .. "/b.png"
     T.conf.frame_dir = src .. "/frames"
-    T.ok(Theme.save("A"))
+    T.ok(Theme.save("A", META))
     -- 用户把主题里的 b.png 挪去当吧唧 3，原来的吧唧都清掉
     T.conf.badge_src, T.conf.badge2_src, T.conf.frame_dir = nil, nil, nil
     T.conf.badge3_src = root .. "/A/assets/b.png"
@@ -202,8 +203,8 @@ T.test("theme: 删除应用中的主题时引用转给内容相同的另一套",
     local img = T.tmpdir() .. "/a.png"
     T.write(img, "SAME")
     T.conf.badge_src = img
-    T.ok(Theme.save("A"))
-    T.ok(Theme.save("B"))
+    T.ok(Theme.save("A", META))
+    T.ok(Theme.save("B", META))
     T.ok(Theme.apply("A"))
     T.eq(T.conf.badge_src, root .. "/A/assets/a.png")
     T.ok(Theme.delete("A"))
@@ -217,11 +218,30 @@ T.test("theme: coverPath 优先 theme.cover，否则取 assets 第一张图", fu
     local img = T.tmpdir() .. "/z.png"
     T.write(img, "PNG")
     T.conf.badge_src = img
-    T.ok(Theme.save("C"))
+    T.ok(Theme.save("C", META))
     local path = Theme.coverPath("C")
     T.ok(path and path:find("assets/", 1, true), "应能解析出封面路径")
     T.eq(T.read(path), "PNG")
     T.eq(Theme.coverPath("不存在"), nil)
+end)
+
+T.test("theme: 保存要求作者和版本，meta 可读回", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local img = T.tmpdir() .. "/a.png"
+    T.write(img, "A")
+    T.conf.badge_src = img
+    local ok, err = Theme.save("M")
+    T.eq(ok, false)
+    T.ok(err and err:find("作者"), err)
+    T.ok(Theme.save("M", { author = "安齐", pack_version = "2.1" }))
+    local meta = Theme.meta("M")
+    T.eq(meta.author, "安齐")
+    T.eq(meta.pack_version, "2.1")
+    T.ok(meta.cover)
+    T.eq(T.conf.theme_author, "安齐")
+    local conf = Theme.previewConf("M")
+    T.ok(conf and conf.badge_src and conf.badge_src:find("/M/assets/", 1, true))
 end)
 
 T.test("theme: 壁纸部件的键跟着月读的壁纸设置走", function()
@@ -237,4 +257,398 @@ T.test("theme: 壁纸部件的键跟着月读的壁纸设置走", function()
     T.eq(W.matches({ wallpaper_brand_new = true }), false)
     T.eq(W.matches({ wallpaper_source = "x" }), false)
     T.eq(W.matches({ wallpaper_not_a_key = 1 }), true)
+end)
+
+T.test("theme: 壁纸 apply 会补回 defaults，不把 opacity 冲成 nil", function()
+    local MOD = "moonbeautify.themes.wallpaper_part"
+    local saved, savedPreload = package.loaded[MOD], package.preload["features.wallpaper.setting"]
+    package.loaded[MOD], package.loaded["features.wallpaper.setting"] = nil, nil
+    package.preload["features.wallpaper.setting"] = function()
+        return {
+            defaults = { wallpaper_enabled = true, wallpaper_opacity = 30, wallpaper_topbar = true },
+            keys = { "wallpaper_image_home", "wallpaper_home" },
+        }
+    end
+    T.native["features.wallpaper"] = { wallpaper_opacity = 80, wallpaper_image_home = "/old.png" }
+    local W = require(MOD)
+    W.apply({ wallpaper_home = true, wallpaper_image_home = "/new.png" })
+    local c = T.native["features.wallpaper"]
+    T.eq(c.wallpaper_image_home, "/new.png")
+    T.eq(c.wallpaper_home, true)
+    -- 主题没写的默认键必须还在，否则月读设置页拼接 "%" 会崩
+    T.eq(c.wallpaper_opacity, 30)
+    T.eq(c.wallpaper_enabled, true)
+    T.eq(c.wallpaper_topbar, true)
+    package.loaded[MOD], package.preload["features.wallpaper.setting"] = saved, savedPreload
+    package.loaded["features.wallpaper.setting"] = nil
+end)
+
+T.test("theme: chrome 主题色 apply/capture/shareable", function()
+    local MOD = "moonbeautify.themes.chrome_part"
+    local saved = package.loaded[MOD]
+    package.loaded[MOD] = nil
+    T.native["ui"] = { theme_preset = "ocean", theme_color = 0x205CA8 }
+    local C = require(MOD)
+    T.eq(C.shareable({ theme_color = 0xE67E22 }), true)
+    T.eq(C.shareable({ theme_preset = "amber" }), true)
+    T.eq(C.shareable({}), false)
+    T.ok(C.apply({ theme_preset = nil, theme_color = 0xE67E22 }))
+    T.eq(T.native["ui"].theme_preset, nil)
+    T.eq(T.native["ui"].theme_color, 0xE67E22)
+    local snap = C.capture()
+    T.eq(snap.theme_color, 0xE67E22)
+    package.loaded[MOD] = saved
+end)
+
+T.test("theme: home 首页布局 apply/capture/shareable", function()
+    local MOD = "moonbeautify.themes.home_part"
+    local saved = package.loaded[MOD]
+    package.loaded[MOD] = nil
+    T.native["desktop.pages.home"] = {
+        home_widgets = {
+            { id = "clock_weather", page = 1, order = 1, height = "default" },
+        },
+    }
+    local H = require(MOD)
+    T.eq(H.shareable({}), false)
+    T.eq(H.shareable({ home_widgets = {} }), true)
+    local layout = {
+        home_widgets = {
+            { id = "ext.beautify.badge", page = 1, order = 1, height = "default" },
+            { id = "ext.beautify.badge2", page = 1, order = 2, height = "default" },
+        },
+    }
+    T.ok(H.apply(layout))
+    T.eq(T.native["desktop.pages.home"].home_widgets[1].id, "ext.beautify.badge")
+    T.eq(T.native["desktop.pages.home"].home_widgets[2].id, "ext.beautify.badge2")
+    local snap = H.capture()
+    T.eq(snap.home_widgets[1].id, "ext.beautify.badge")
+    T.eq(H.matches(layout), true)
+    T.eq(H.matches({ home_widgets = { { id = "other", page = 1, order = 1, height = "default" } } }), false)
+    package.loaded[MOD] = saved
+end)
+
+T.test("theme: 壁纸 capture 要把 defaults 细节写进主题，不能只剩图", function()
+    local MOD = "moonbeautify.themes.wallpaper_part"
+    local saved, savedPreload = package.loaded[MOD], package.preload["features.wallpaper.setting"]
+    package.loaded[MOD], package.loaded["features.wallpaper.setting"] = nil, nil
+    package.preload["features.wallpaper.setting"] = function()
+        return {
+            defaults = {
+                wallpaper_enabled = true,
+                wallpaper_opacity = 30,
+                wallpaper_contain = false,
+                wallpaper_topbar = true,
+                wallpaper_tabbar = true,
+            },
+            keys = { "wallpaper_image_home", "wallpaper_home", "wallpaper_opacity_home" },
+        }
+    end
+    -- 用户只选了图，细节靠默认——capture 也必须带上
+    T.native["features.wallpaper"] = {
+        wallpaper_home = true,
+        wallpaper_image_home = "/home.png",
+        wallpaper_opacity_home = 100,
+    }
+    local W = require(MOD)
+    local snap = W.capture()
+    T.eq(snap.wallpaper_image_home, "/home.png")
+    T.eq(snap.wallpaper_opacity_home, 100)
+    T.eq(snap.wallpaper_opacity, 30)
+    T.eq(snap.wallpaper_contain, false)
+    T.eq(snap.wallpaper_topbar, true)
+    T.eq(snap.wallpaper_tabbar, true)
+    T.eq(snap.wallpaper_enabled, true)
+    package.loaded[MOD], package.preload["features.wallpaper.setting"] = saved, savedPreload
+    package.loaded["features.wallpaper.setting"] = nil
+end)
+
+T.test("theme: 月读长按换的页签图标（订阅/拓展）并进底栏部件", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local src = T.tmpdir()
+    T.write(src .. "/home.png", "H")
+    T.write(src .. "/sub.png", "S")
+    T.write(src .. "/ext.png", "E")
+    T.conf.tab_icons = { home = src .. "/home.png" }
+    T.native["desktop"] = { tab_icons = {
+        subscribe = src .. "/sub.png", extensions = src .. "/ext.png",
+        home = src .. "/ignored.png", gone = src .. "/missing.png",
+    } }
+    T.ok(Theme.save("Tabs", META))
+    local icons
+    for _, p in ipairs(Theme.parts("Tabs")) do
+        if p.slot == "tab_icons" then icons = p.conf.tab_icons end
+    end
+    T.eq(icons, {
+        home = root .. "/Tabs/assets/home.png",
+        subscribe = root .. "/Tabs/assets/sub.png",
+        extensions = root .. "/Tabs/assets/ext.png",
+    })
+    -- 当前配置不被改写：月读原生那份仍归月读管
+    T.eq(T.conf.tab_icons, { home = src .. "/home.png" })
+end)
+
+local function withFonts(fn)
+    local saved = package.loaded["ui.fonts"]
+    local fontsDir = T.tmpdir()
+    local calls = {}
+    package.loaded["ui.fonts"] = {
+        pathForId = function(id) return T.fontFile end,
+        userFontPath = function(name) return fontsDir .. "/" .. name end,
+        settingsFontsDir = function() return fontsDir end,
+        set = function(id, name)
+            calls[#calls + 1] = id
+            local ui = T.native["ui"]
+            ui.ui_font, ui.ui_font_name = id, id ~= "" and name or ""
+            return true
+        end,
+        applyCurrent = function() calls[#calls + 1] = "apply" end,
+    }
+    local ok, err = pcall(fn, fontsDir, calls)
+    package.loaded["ui.fonts"] = saved
+    T.fontFile = nil
+    if not ok then error(err, 0) end
+end
+
+T.test("theme: 界面字体按用户选择收进主题，字体文件不当封面", function()
+    withFonts(function()
+        local root = T.tmpdir()
+        Theme.setRoot(root)
+        local src = T.tmpdir()
+        T.fontFile = src .. "/kai.ttf"
+        T.write(T.fontFile, "FONT")
+        T.native["ui"] = { ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = true }
+        T.ok(Theme.save("NoFont", META))
+        for _, p in ipairs(Theme.parts("NoFont")) do T.ok(p.type ~= "font", "没选就不收字体") end
+        T.ok(Theme.save("WithFont", { author = "a", pack_version = "1", font = true }))
+        local font
+        for _, p in ipairs(Theme.parts("WithFont")) do
+            if p.type == "font" then font = p.conf end
+        end
+        T.eq(font, {
+            ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = true,
+            font_file = root .. "/WithFont/assets/kai.ttf",
+        })
+        T.eq(T.read(root .. "/WithFont/assets/kai.ttf"), "FONT")
+        T.eq(Theme.coverPath("WithFont"), nil)
+    end)
+end)
+
+T.test("theme: 应用带字体的主题把字体装进字体目录再切换", function()
+    withFonts(function(fontsDir, calls)
+        local root = T.tmpdir()
+        Theme.setRoot(root)
+        local src = T.tmpdir()
+        T.fontFile = src .. "/kai.ttf"
+        T.write(T.fontFile, "FONT")
+        T.native["ui"] = { ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = true }
+        T.ok(Theme.save("F", { author = "a", pack_version = "1", font = true }))
+        T.native["ui"] = { ui_font = "", ui_font_name = "", font_bold = false }
+        T.eq(Theme.unsaved("F"), true)
+        T.ok(Theme.apply("F"))
+        T.eq(T.read(fontsDir .. "/kai.ttf"), "FONT")
+        T.eq(calls, { "kai.ttf", "apply" })
+        T.eq(T.native["ui"].font_bold, true)
+        T.eq(Theme.dirty("F"), false)
+    end)
+end)
+
+T.test("theme: 字体市场有的字体只记 uid，不收文件", function()
+    withFonts(function()
+        local root = T.tmpdir()
+        Theme.setRoot(root)
+        T.fontFile = T.tmpdir() .. "/kai.ttf"
+        T.write(T.fontFile, "FONT")
+        T.native["ui"] = { ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = false }
+        T.ok(Theme.save("Remote", { author = "a", pack_version = "1", font = true, font_remote = { id = "f_1" } }))
+        local font
+        for _, p in ipairs(Theme.parts("Remote")) do
+            if p.type == "font" then font = p.conf end
+        end
+        T.eq(font, { ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = false, font_uid = "f_1" })
+        T.eq(T.read(root .. "/Remote/assets/kai.ttf"), nil)
+    end)
+end)
+
+T.test("theme: 应用时本机没有字体就问要不要从字体市场下载，装好再切换", function()
+    local mods = { "ui.fonts.catalog", "ui.themes.widgets.confirm", "moonbeautify.ui.common", "ffi/util" }
+    local saved, toasts, asked = {}, {}, {}
+    for _, m in ipairs(mods) do saved[m] = package.loaded[m] end
+    package.loaded["ffi/util"] = { template = function(s) return s end }
+    withFonts(function(fontsDir, calls)
+        local item = { id = "f_1", filename = "kai.ttf", size_label = "3 MB" }
+        package.loaded["ui.fonts.catalog"] = {
+            listOnlineAsync = function(cb) cb({ item }) end,
+            targetFilename = function(it) return it.filename end,
+            downloadToUserAsync = function(it, _p, cb)
+                T.fontFile = fontsDir .. "/" .. it.filename
+                T.write(T.fontFile, "FONT")
+                cb(true, it.filename)
+            end,
+        }
+        package.loaded["ui.themes.widgets.confirm"] = {
+            new = function(_self, o) return { show = function() asked[#asked + 1] = o.text o.ok_callback() end } end,
+        }
+        package.loaded["moonbeautify.ui.common"] = { toast = function(t) toasts[#toasts + 1] = t end }
+        local root = T.tmpdir()
+        Theme.setRoot(root)
+        T.native["ui"] = { ui_font = "kai.ttf", ui_font_name = "楷体", font_bold = true }
+        T.ok(Theme.save("R", { author = "a", pack_version = "1", font = true, font_remote = item }))
+        T.native["ui"] = { ui_font = "", ui_font_name = "", font_bold = false }
+        T.fontFile = nil
+        T.ok(Theme.apply("R"))
+        T.eq(#asked, 1)
+        T.eq(calls, { "kai.ttf", "apply" })
+        T.eq(T.native["ui"].ui_font, "kai.ttf")
+        T.eq(T.native["ui"].font_bold, true)
+    end)
+    for _, m in ipairs(mods) do package.loaded[m] = saved[m] end
+end)
+
+T.test("theme: 彩色部件带上饱和度，老主题没存饱和度不动用户档位", function()
+    local MOD = "moonbeautify.themes.chrome_part"
+    local saved = package.loaded[MOD]
+    package.loaded[MOD] = nil
+    local C = require(MOD)
+    T.native["ui"] = { theme_preset = "amber", color_saturation = "high" }
+    T.eq(C.capture(), { theme_preset = "amber", color_saturation = "high" })
+    T.ok(C.apply({ theme_preset = "ocean" }))
+    T.eq(T.native["ui"].color_saturation, "high")
+    T.ok(C.apply({ theme_preset = "pine", color_saturation = "max" }))
+    T.eq(T.native["ui"], { theme_preset = "pine", color_saturation = "max" })
+    T.eq(C.matches({ theme_preset = "pine", color_saturation = "low" }), false)
+    package.loaded[MOD] = saved
+end)
+
+T.test("theme: 保存和应用都记住主题名，供下次保存预填", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local img = T.tmpdir() .. "/a.png"
+    T.write(img, "A")
+    T.conf.badge_src = img
+    T.ok(Theme.save("A", META))
+    T.eq(T.conf.theme_last_name, "A")
+    T.ok(Theme.save("B", META))
+    T.ok(Theme.apply("A"))
+    T.eq(T.conf.theme_last_name, "A")
+    T.ok(not T.read(root .. "/A/theme.lua"):find("theme_last_name", 1, true), "本机状态不进主题")
+end)
+
+T.test("preview: 首页按布局把并排吧唧排成一行，锁屏单独成屏", function()
+    local plan = require("moonbeautify.ui.theme_preview").layout({
+        { slot = "badge1", type = "badge" },
+        { slot = "badge2", type = "badge" },
+        { slot = "frame1", type = "frame" },
+        { slot = "home", type = "home", conf = { home_widgets = {
+            { id = "clock_weather", page = 1, order = 1 },
+            { id = "ext.beautify.badge", page = 1, order = 2 },
+            { id = "ext.beautify.badge2", page = 1, order = 3 },
+            { id = "ext.beautify.frame", page = 1, order = 4 },
+            { id = "recent_hero", page = 1, order = 5 },
+        } } },
+        { slot = "comp", type = "component", conf = { rows = {
+            { "ext.beautify.badge", "ext.beautify.frame" },
+            { "ext.beautify.badge", "ext.beautify.badge2" },
+        } } },
+        { slot = "tab_icons", type = "icons", conf = {
+            tab_icons = { home = "h.png", settings = "s.png" },
+            tab_order = { "home", "settings" },
+        } },
+        { slot = "wallpaper", type = "wallpaper", conf = { wallpaper_image_home = "wp.png" } },
+        { slot = "lockscreen", type = "lockscreen", conf = {
+            lock_screen_custom_image = "lk.png",
+            lock_screen_custom_message = "再睡五分钟",
+        } },
+        { slot = "chrome", type = "chrome", conf = { theme_color = 0xE67E22 } },
+        { slot = "font", type = "font", conf = { ui_font_name = "楷体" } },
+        { slot = "ime", type = "ime", conf = { ime_bg = { regions = {
+            letter = { src = "a.png" }, space = { src = "b.png" },
+        } } } },
+    })
+    -- 吧唧先被「吧唧+相框」那组占了，冲突组解散后各画各的；相框单独一块
+    T.eq(plan.home.blocks[1], { kind = "badges", slots = { "badge1" } })
+    T.eq(plan.home.blocks[2], { kind = "frame", slot = "frame1" })
+    T.eq(plan.home.blocks[3], { kind = "badges", slots = { "badge2" } })
+    T.eq(plan.home.wallpaper, "wp.png")
+    T.eq(plan.home.tabs, { "h.png", "s.png" })
+    T.eq(plan.home.keys, { "a.png", "b.png" })
+    T.eq(plan.home.font, "楷体")
+    T.eq(plan.home.accent, 0xE67E22)
+    T.eq(plan.lock, { image = "lk.png", message = "再睡五分钟", accent = 0xE67E22 })
+end)
+
+T.test("theme: 阅读排版保存纸色和边距，开着的书立刻重排", function()
+    local MOD = "moonbeautify.themes.reader_part"
+    local saved = package.loaded[MOD]
+    package.loaded[MOD] = nil
+    local store = {}
+    local function box(data)
+        return {
+            data = data,
+            readSetting = function(self, k) return self.data[k] end,
+            saveSetting = function(self, k, v) self.data[k] = v end,
+        }
+    end
+    G_reader_settings = box(store)
+    local calls = {}
+    local doc = box({})
+    local ui = {
+        document = {
+            configurable = {
+                h_page_margins = { 12, 18 },
+                t_page_margin = 10,
+                b_page_margin = 40,
+                sync_t_b_page_margins = 0,
+            },
+            setBackgroundColor = function(_, color) calls.bg = color end,
+        },
+        doc_settings = doc,
+        typeset = {
+            onSetPageHorizMargins = function(_, m) calls.h = { m[1], m[2] } end,
+            onSetPageTopAndBottomMargin = function(_, m) calls.tb = { m[1], m[2] } end,
+        },
+    }
+    package.loaded["apps/reader/readerui"] = { instance = ui }
+    local R = require(MOD)
+    T.eq(R.shareable({}), false)
+    T.eq(R.shareable({ background = "#FFFFFF" }), true)
+    T.eq(R.shareable({ sync_t_b_page_margins = 0 }), true)
+    local snap = R.capture()
+    T.eq(snap.h_page_margins, { 12, 18 })
+    T.eq(snap.b_page_margin, 40)
+    T.eq(snap.background, nil)
+    store.cre_background_color = "#FFF8F0"
+    store.copt_h_page_margins = { 1, 1 }
+    snap = R.capture()
+    T.eq(snap.h_page_margins, { 12, 18 }, "开着书以这本书的边距为准")
+    T.eq(snap.background, "#FFF8F0")
+    ui.tearing_down = true
+    snap = R.capture()
+    T.eq(snap.h_page_margins, { 1, 1 }, "书在关的时候用全局默认")
+    ui.tearing_down = false
+    T.ok(R.apply({
+        background = "#FFFFFF",
+        h_page_margins = { 20, 20 },
+        t_page_margin = 15,
+        b_page_margin = 0,
+        sync_t_b_page_margins = 0,
+    }))
+    T.eq(store.cre_background_color, "#FFFFFF")
+    T.eq(store.copt_h_page_margins, { 20, 20 })
+    T.eq(store.copt_b_page_margin, 0)
+    T.eq(store.copt_sync_t_b_page_margins, 0)
+    T.eq(calls.bg, "#FFFFFF")
+    T.eq(calls.h, { 20, 20 })
+    T.eq(calls.tb, { 15, 0 })
+    T.eq(doc.data.copt_b_page_margin, 0)
+    T.eq(doc.data.cre_background_color, nil, "纸色不写进这本书的 sidecar")
+    T.eq(R.matches({
+        background = "#FFFFFF", h_page_margins = { 20, 20 },
+        t_page_margin = 15, b_page_margin = 0, sync_t_b_page_margins = 0,
+    }), true)
+    T.eq(R.apply({ h_page_margins = "nope" }), false)
+    package.loaded[MOD] = saved
+    package.loaded["apps/reader/readerui"] = nil
+    G_reader_settings = nil
 end)

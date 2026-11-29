@@ -16,7 +16,7 @@ T.test("web.remote: list 带 has_cover，preview+cover 可取图", function()
     local img = T.tmpdir() .. "/cover.png"
     T.write(img, "COVER")
     T.conf.badge_src = img
-    T.ok(Theme.save("预览主题"))
+    T.ok(Theme.save("预览主题", { author = "tester", pack_version = "1.0" }))
 
     local status, body = await("GET", "list")
     T.eq(status, 200)

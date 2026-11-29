@@ -23,7 +23,7 @@ local M = {}
 local function tabList(desktop)
     local out = {}
     for _idx, tab in ipairs(desktop and type(desktop._tabs) == "table" and desktop._tabs or {}) do
-        out[#out + 1] = { id = tab.id, text = tab.text or tab.id, icon = tab.icon }
+        out[#out + 1] = { id = tab.id, text = tab.text or tab.id, icon = tab.icon, owner = tab.owner }
     end
     if #out > 0 then return out end
     return {
@@ -95,9 +95,11 @@ end
 
 local function tabRow(desktop, tabs, index)
     local tab = tabs[index]
+    -- 拓展页签拆出的格子 id 随装了哪些拓展变（extensions:calibre:…），图标记在页签 id 上才能跨设备
+    local key = tab.owner or tab.id
     return function(iw)
         local map = Store.conf().tab_icons
-        local custom = type(map) == "table" and map[tab.id] or nil
+        local custom = type(map) == "table" and (map[tab.id] or map[key]) or nil
         local gap = Theme.px(4)
         return Row.widget({
             width = iw,
@@ -107,7 +109,10 @@ local function tabRow(desktop, tabs, index)
             subtitle = custom and _("自定义图片") or _("默认图标"),
             status = HorizontalGroup:new{
                 align = "center",
-                smallButton("close", custom ~= nil, function() setIcon(desktop, tab.id, nil) end),
+                smallButton("close", custom ~= nil, function()
+                    map[tab.id] = nil
+                    setIcon(desktop, key, nil)
+                end),
                 HorizontalSpan:new{ width = gap },
                 smallButton("arrow_upward", index > 1, function() move(desktop, tabs, index, -1) end),
                 HorizontalSpan:new{ width = gap },
@@ -115,7 +120,7 @@ local function tabRow(desktop, tabs, index)
             },
             -- 右侧按钮先接住自己的点击，点行的其余部分才是换图
             callback = function()
-                pickPath(desktop, custom, true, function(path) setIcon(desktop, tab.id, path) end)
+                pickPath(desktop, custom, true, function(path) setIcon(desktop, key, path) end)
             end,
         })
     end

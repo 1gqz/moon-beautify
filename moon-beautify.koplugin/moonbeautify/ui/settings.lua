@@ -97,6 +97,11 @@ function Settings.entries(desktop)
                         end)
                     end),
             } },
+            { title = _("彩色"), rows = {
+                function(iw)
+                    return require("moonbeautify.ui.chrome_page").row(desktop, iw)
+                end,
+            } },
             { title = _("输入法"), rows = {
                 nav("apps", _("输入法"),
                     (has_ime_bg or has_ime_key)

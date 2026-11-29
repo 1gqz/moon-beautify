@@ -17,6 +17,18 @@ local FALLBACK_KEYS = {
     "wallpaper_tabbar_translucent", "wallpaper_contain", "wallpaper_opacity",
     "wallpaper_custom_image",
 }
+-- 与 features.wallpaper.setting.defaults 对齐；月读不可用时 apply 后靠这份补洞
+local FALLBACK_DEFAULTS = {
+    wallpaper_enabled = true,
+    wallpaper_desktop = false,
+    wallpaper_dialog = false,
+    wallpaper_topbar = true,
+    wallpaper_tabbar = true,
+    wallpaper_tabbar_plain = false,
+    wallpaper_tabbar_translucent = false,
+    wallpaper_contain = false,
+    wallpaper_opacity = 30,
+}
 for _, scope in ipairs({ "home", "library", "store", "insight", "settings", "dialog", "reader" }) do
     for _, prefix in ipairs({ "wallpaper_", "wallpaper_image_", "wallpaper_contain_", "wallpaper_opacity_" }) do
         FALLBACK_KEYS[#FALLBACK_KEYS + 1] = prefix .. scope
@@ -46,21 +58,37 @@ local function conf()
     return MoonSettings.get(ID)
 end
 
---- 取当前壁纸配置（只取壁纸相关键，nil 键不写）
+local function defaults()
+    if okSpec and type(spec) == "table" and type(spec.defaults) == "table" then
+        return spec.defaults
+    end
+    return FALLBACK_DEFAULTS
+end
+
+--- 取当前壁纸配置。
+--- 图路径之外的细节（透明度/铺法/顶底栏开关等）也要进主题：
+--- defaults 里有、当前没显式写的，一并写进快照，避免主题包只剩几张图。
 function M.capture()
     local c = conf()
     local out = {}
     for _, key in ipairs(KEYS) do
         if c[key] ~= nil then out[key] = copy(c[key]) end
     end
+    for key, value in pairs(defaults()) do
+        if out[key] == nil then out[key] = copy(value) end
+    end
     return out
 end
 
---- 把一份壁纸配置写回月读并让缓存失效
+--- 把一份壁纸配置写回月读并让缓存失效。
+--- 老主题若缺 defaults 键，apply 后补回去——否则 wallpaper_opacity 变 nil，设置页拼接 "%" 崩。
 function M.apply(partConf)
     if type(partConf) ~= "table" then return end
     local c = conf()
     for _, key in ipairs(KEYS) do c[key] = copy(partConf[key]) end
+    for key, value in pairs(defaults()) do
+        if c[key] == nil then c[key] = copy(value) end
+    end
     MoonSettings.save(ID, c)
     pcall(function() require("features.wallpaper").invalidate() end)
 end

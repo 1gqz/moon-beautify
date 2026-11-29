@@ -22,6 +22,20 @@ local FALLBACK_KEYS = {
     "lock_screen_typo_style", "lock_screen_typo_font", "lock_screen_typo_font_name",
 }
 
+local FALLBACK_DEFAULTS = {
+    lock_screen = "ko",
+    lock_screen_background = "bing",
+    lock_screen_component = "current",
+    lock_screen_position = "center-center",
+    lock_screen_wide = true,
+    lock_screen_bill_period = "7d",
+    lock_screen_poster_style = "vertical",
+    lock_screen_poster_sort = "recent_read",
+    lock_screen_poster_source = "",
+    lock_screen_insight_page = "random",
+    lock_screen_custom_message = "读书不觉已春深，一寸光阴一寸金。",
+}
+
 local KEYS, KEY_SET = {}, {}
 local function addKey(key)
     if type(key) ~= "string" or key == "" or KEY_SET[key] then return end
@@ -45,7 +59,15 @@ local function conf()
     return nil
 end
 
---- 取当前锁屏配置（缓存/派生值不进包）
+local function defaults()
+    if okSpec and type(spec) == "table" and type(spec.defaults) == "table" then
+        return spec.defaults
+    end
+    return FALLBACK_DEFAULTS
+end
+
+--- 取当前锁屏配置（缓存/派生值不进包）。
+--- defaults 细节一并写入快照，主题不能只剩一张自定义图。
 function M.capture()
     local c = conf()
     local out = {}
@@ -55,16 +77,25 @@ function M.capture()
             out[key] = copy(c[key])
         end
     end
+    for key, value in pairs(defaults()) do
+        if not SKIP_CAPTURE[key] and out[key] == nil then
+            out[key] = copy(value)
+        end
+    end
     return out
 end
 
---- 把一份锁屏配置写回月读并触发重新合成
+--- 把一份锁屏配置写回月读并触发重新合成。
+--- 老主题缺 defaults 键时补回去，避免锁屏页读到 nil。
 function M.apply(partConf)
     if type(partConf) ~= "table" then return false end
     local c = conf()
     if not c then return false end
     for _, key in ipairs(KEYS) do
         c[key] = copy(partConf[key])
+    end
+    for key, value in pairs(defaults()) do
+        if c[key] == nil then c[key] = copy(value) end
     end
     MoonSettings.save(ID, c)
 

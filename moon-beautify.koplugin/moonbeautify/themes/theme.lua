@@ -45,6 +45,8 @@ local LOCAL_KEYS = {
     update_checked_at = true,
     update_auto = true,
     active_theme = true,
+    theme_author = true,   -- 保存主题时记住的作者，本机偏好
+    theme_last_name = true, -- 上次保存/应用的主题名，保存框预填
 }
 for k in pairs(Parts.LOCAL_KEYS) do LOCAL_KEYS[k] = true end
 
@@ -246,7 +248,12 @@ end
 local deepcopy = Parts.copy
 local walk = Parts.walk
 
---- 把配置里指向真实图片/图片文件夹的路径收编进 assetsDir，改成 @assets/ 引用
+--- 字体文件（界面字体、锁屏文字海报字体）跟图片一样随主题走
+local function isFontFile(s)
+    return s:lower():match("%.[ot]t[fc]$") ~= nil or s:lower():match("%.woff2?$") ~= nil
+end
+
+--- 把配置里指向真实图片/字体/图片文件夹的路径收编进 assetsDir，改成 @assets/ 引用
 --- 同一个源文件多处引用只收编一份；文件夹整目录收编，写 @assets/目录名
 ---@param conf table
 ---@param assetsDir string
@@ -261,7 +268,7 @@ local function collectAssets(conf, assetsDir)
     local seen = {}  -- 源路径 → assets 文件名/目录名
     walk(conf, function(s)
         if seen[s] then return ASSET_MARK .. seen[s] end
-        if not Image.suffix(s) then
+        if not Image.suffix(s) and not isFontFile(s) then
             local images = Pick.listImages(s)
             if #images == 0 then return s end
             local name = PartCopy.uniqueName(used, s:match("([^/\\]+)$") or "folder")
@@ -284,7 +291,7 @@ local function collectAssets(conf, assetsDir)
         end
         seen[s] = asset
         copied = copied + 1
-        if not first then first = asset end
+        if not first and Image.suffix(s) then first = asset end
         return ASSET_MARK .. asset
     end)
     return copied, first, err
@@ -609,12 +616,34 @@ local function redirectRefs(fromDir)
     return false
 end
 
+--- 月读长按页签换的图标存在 desktop.tab_icons；本插件底栏图标没配的格子用它补上，
+--- 订阅、拓展这类扩展页签多半是在那里换的
+---@param conf table 快照（原地改）
+local function foldNativeTabIcons(conf)
+    local ok, native = pcall(function() return require("utils.settings").get("desktop").tab_icons end)
+    if not ok or type(native) ~= "table" then return end
+    for id, path in pairs(native) do
+        local map = type(conf.tab_icons) == "table" and conf.tab_icons or {}
+        if map[id] == nil and type(path) == "string" and lfs.attributes(path, "mode") == "file" then
+            map[id] = path
+            conf.tab_icons = map
+        end
+    end
+end
+
 --- 把当前配置存成主题（同名覆盖）。只生成快照，不改变应用中的主题。
 ---@param name string
+---@param meta { author?: string, pack_version?: string, font?: boolean, font_remote?: table }|nil
+---  作者 / 用户版本号（与格式 version 分开）/ 是否连界面字体一起存 / 字体市场里的同款（有就只记 uid）
 ---@return boolean ok, string|nil err
-function Theme.save(name)
+function Theme.save(name, meta)
     local safe = Theme.sanitize(name)
     if not safe then return false, _("名字不能为空") end
+    meta = type(meta) == "table" and meta or {}
+    local author = type(meta.author) == "string" and meta.author:match("^%s*(.-)%s*$") or ""
+    local pack_version = type(meta.pack_version) == "string" and meta.pack_version:match("^%s*(.-)%s*$") or ""
+    if author == "" then return false, _("作者不能为空") end
+    if pack_version == "" then return false, _("版本号不能为空") end
     local dir = Theme.root() .. "/" .. safe
     if not Paths.ensureDir(dir) then
         return false, _("建不了主题目录")
@@ -625,15 +654,16 @@ function Theme.save(name)
     Fs.removeTree(newAssets)
     if not lfs.mkdir(newAssets) then return false, _("建不了 assets 目录") end
     local conf = snapshotConf()
+    foldNativeTabIcons(conf)
     local copied, first, cerr = collectAssets(conf, newAssets)
     -- 存档里保留 @assets/ 相对引用：应用/读取部件时才换成当前主题目录的绝对路径，
     -- 这样导出的 zip 在别的设备上也不会断图。
     local parts = Parts.splitConf(conf)
-    -- 界面壁纸/锁屏在月读原生设置里，各捕获成一个部件；没内容的（壁纸没选图、锁屏不是合成模式）不收
+    -- 月读原生设置各捕获成一个部件；没内容的（壁纸没选图、锁屏不是合成模式）不收，字体看用户选没选
     for _i, ptype in ipairs(Parts.NATIVE_TYPES) do
         local native = Parts.native(ptype)
-        local nconf = native.capture()
-        if native.shareable(nconf) then
+        local nconf = native.capture(ptype == "font" and meta.font_remote or nil)
+        if native.shareable(nconf) and (ptype ~= "font" or meta.font) then
             local n, nfirst, nerr = collectAssets(nconf, newAssets)
             copied = copied + n
             cerr = cerr or nerr
@@ -647,6 +677,8 @@ function Theme.save(name)
     end
     local wok = writeTheme(newTheme, {
         name = safe,
+        author = author,
+        pack_version = pack_version,
         parts = Parts.decorate(parts, safe),
         cover = first and (ASSET_MARK .. first) or nil,   -- 列表缩略图
     })
@@ -658,8 +690,50 @@ function Theme.save(name)
     if not os.rename(newAssets, dir .. "/assets") or not os.rename(newTheme, dir .. "/theme.lua") then
         return false, _("替换主题文件失败")
     end
+    -- 记住作者和主题名，下次保存预填
+    local sc = Store.conf()
+    sc.theme_author = author
+    sc.theme_last_name = safe
+    Store.save()
     note("moonbeautify theme saved", safe, copied .. " assets")
     return true, dir
+end
+
+--- 主题列表/卡片用的元信息（名字、作者、版本、封面、涵盖的部件类型）。
+---@param name string
+---@return { name: string, author: string, pack_version: string, cover: string|nil, groups: string[] }|nil
+function Theme.meta(name)
+    local data, dir = loadThemeData(name)
+    if not data or not dir then return nil end
+    local groups, seen = {}, {}
+    for _i, part in ipairs(Theme.parts(name)) do
+        local key = part.group or Parts.groupOfType(part.type)
+        if key and not seen[key] then
+            seen[key] = true
+            groups[#groups + 1] = key
+        end
+    end
+    table.sort(groups)
+    return {
+        name = type(data.name) == "string" and data.name ~= "" and data.name or name,
+        author = type(data.author) == "string" and data.author or "",
+        pack_version = type(data.pack_version) == "string" and data.pack_version or "",
+        cover = Theme.coverPath(name),
+        groups = groups,
+    }
+end
+
+--- 主题整包配置（图片已 remap 成绝对路径），给实时预览用。
+---@param name string
+---@return table|nil conf
+function Theme.previewConf(name)
+    local data, dir = loadThemeData(name)
+    if not data or not dir then return nil end
+    local whole = wholeConf(data)
+    if not whole then return nil end
+    for k in pairs(LOCAL_KEYS) do whole[k] = nil end
+    remapAssets(whole, dir .. "/assets")
+    return whole
 end
 
 --- 应用主题（合并进当前配置）
@@ -705,6 +779,7 @@ function Theme.apply(name)
         for slot, id in pairs(nativeIds) do conf.theme_parts[slot] = id end
     end
     conf.active_theme = safe
+    conf.theme_last_name = safe
     Store.save()
     note("moonbeautify theme applied", safe)
     return true

@@ -1,60 +1,118 @@
 --[[--
-主题页：保存、按类型/按主题浏览与预览。
-（zip 导入走远程管理上传，设备上不再提供文件选择器。）
+主题页：保存（名字/作者/版本）、混搭、全局应用。
+全局应用列表交互照底栏图标页：Row + 右侧横排 36px ghost 图标按钮。
 
 @module moonbeautify.ui.theme_page
 --]]
 
 local lfs = require("libs/libkoreader-lfs")
 local UIManager = require("ui/uimanager")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
 local Row = require("ui.themes.widgets.row")
 local Input = require("ui.themes.widgets.input")
+local Button = require("ui.themes.widgets.button")
 local Overlay = require("desktop.pages.setting.overlay")
+local UITheme = require("ui.themes")
 local _ = require("moonbeautify.l10n")
--- gettext 的 %1 占位符只有 template 认识，string.format 会报 invalid option '%1'
 local T = require("ffi/util").template
 local Store = require("moonbeautify.core.store")
 local Theme = require("moonbeautify.themes.theme")
+local Parts = require("moonbeautify.themes.parts")
 local Common = require("moonbeautify.ui.common")
-local repaint, pickPath, choose, toast, refreshOverlay = Common.repaint, Common.pickPath, Common.choose, Common.toast, Common.refreshOverlay
+local repaint, toast, refreshOverlay = Common.repaint, Common.toast, Common.refreshOverlay
 local Cards = require("moonbeautify.ui.theme_cards")
-local collectPartImages, partImagesRow, appendCardGrid = Cards.collectPartImages, Cards.partImagesRow, Cards.appendCardGrid
+local appendCardGrid = Cards.appendCardGrid
+local Preview = require("moonbeautify.ui.theme_preview")
 
 local M = {}
 
 local themeTypePartsPage -- 二级页面前置声明
 
---- 保存当前配置为主题
+local function confirm(opts)
+    require("ui.themes.widgets.confirm"):new(opts):show()
+end
+
+--- 同名先确认覆盖；用了自定义界面字体再问要不要一起存，最后落盘。
+--- 字体市场里有的字体只记名字和 uid，没有的才把文件放进主题
+local function commitSave(desktop, safe, meta)
+    local function write(with_font, remote)
+        meta.font = with_font
+        meta.font_remote = remote
+        local ok, dir_or_err = Theme.save(safe, meta)
+        if ok then
+            refreshOverlay(desktop)
+            toast(T(_("已保存为主题：%1（未应用）"), safe))
+        else
+            toast(T(_("保存失败：%1"), dir_or_err or ""))
+        end
+    end
+    local function askFont()
+        local FontPart = require("moonbeautify.themes.font_part")
+        local font = FontPart.capture()
+        if not FontPart.shareable(font) then return write(false) end
+        local label = font.ui_font_name ~= "" and font.ui_font_name or font.ui_font
+        if label == "" then label = _("加粗") end
+        FontPart.findOnline(font.ui_font, nil, function(remote)
+            local size = not remote and font.font_file and lfs.attributes(font.font_file, "size")
+            local text = T(_("界面字体「%1」要一起存进主题吗？"), label)
+            if remote then
+                text = T(_("界面字体「%1」要记进主题吗？字体市场里有这款，主题只记名字，别人应用时会提示下载。"), label)
+            elseif size then
+                text = T(_("界面字体「%1」要一起存进主题吗？字体文件 %2 MB，会随主题分享。"),
+                    label, string.format("%.1f", size / 1048576))
+            end
+            confirm{
+                text = text,
+                ok_text = _("一起保存"),
+                extra_text = _("不带字体"),
+                ok_callback = function() write(true, remote) end,
+                extra_callback = function() write(false) end,
+            }
+        end)
+    end
+    if lfs.attributes(Theme.root() .. "/" .. safe, "mode") ~= "directory" then return askFont() end
+    confirm{
+        text = T(_("主题「%1」已存在，保存会覆盖原来的存档和图片。"), safe),
+        ok_text = _("覆盖"),
+        ok_callback = askFont,
+    }
+end
+
+--- 保存当前配置为主题：名字（预填上一个主题）+ 作者（记住）+ 版本号
 ---@param desktop table|nil
 local function themeSave(desktop)
+    local conf = Store.conf()
+    local remembered = type(conf.theme_author) == "string" and conf.theme_author or ""
+    local last = conf.theme_last_name or conf.active_theme
+    if type(last) ~= "string" then last = "" end
     local dialog = Input:new{
-        title = _("主题名字"),
-        fields = { { text = "", hint = _("例如 主题1") } },
+        title = _("保存为主题"),
+        fields = {
+            { label = _("主题名字"), text = last, hint = _("同名会覆盖") },
+            { label = _("作者"), text = remembered, hint = _("会记住，下次自动填") },
+            { label = _("版本号"), text = "1.0.0", hint = _("例如 1.0.0") },
+        },
         ok_text = _("保存"),
-        callback = function(value)
-            local Theme = require("moonbeautify.themes.theme")
-            local safe = Theme.sanitize(value)
-            if not safe then
+        validate = function(name, author, pack_version)
+            if not Theme.sanitize(name) then
                 toast(_("名字不能为空"))
-                return
+                return false
             end
-            if lfs.attributes(Theme.root() .. "/" .. safe, "mode") == "directory" then
-                toast(_("该名称已被占用"))
-                return
+            if type(author) ~= "string" or author:match("^%s*$") then
+                toast(_("作者不能为空"))
+                return false
             end
-            local ok, dir_or_err = Theme.save(safe)
-            if ok then
-                -- 保存当前配置只是做一份快照，不等于应用它。
-                -- 当前配置仍指向本地图片/原主题，所以 active_theme 不能改，
-                -- 否则新主题会显示“应用中”，但部件改动影响不到当前配置。
-                refreshOverlay(desktop)
-                toast(T(_("已保存为主题：%1（未应用）"), safe))
-            else
-                toast(T(_("保存失败：%1"), dir_or_err or ""))
+            if type(pack_version) ~= "string" or pack_version:match("^%s*$") then
+                toast(_("版本号不能为空"))
+                return false
             end
+            return true
+        end,
+        callback = function(name, author, pack_version)
+            commitSave(desktop, Theme.sanitize(name), { author = author, pack_version = pack_version })
         end,
     }
-    -- 选择器关闭动画期间直接开输入框会被顶掉，等下一帧再弹
     local deferred = false
     if UIManager.nextTick then
         deferred = pcall(function()
@@ -65,10 +123,6 @@ local function themeSave(desktop)
 end
 
 local function typeGridRow(desktop, width, rowTypes)
-    local UITheme = require("ui.themes")
-    local Parts = require("moonbeautify.themes.parts")
-    local HorizontalGroup = require("ui/widget/horizontalgroup")
-    local HorizontalSpan = require("ui/widget/horizontalspan")
     local gap = UITheme.px(UITheme.current().space.sm)
     local cell_w = math.floor((width - gap) / 2)
     local row = HorizontalGroup:new{}
@@ -91,124 +145,119 @@ local function typeGridRow(desktop, width, rowTypes)
     return row
 end
 
---- 主题预览页：按部件类型分组，把该主题下的图片全列出来
-local function themePreviewPage(desktop, name)
-    return {
-        title = name,
-        sections = function()
-            local Theme = require("moonbeautify.themes.theme")
-            local Parts = require("moonbeautify.themes.parts")
-            local buckets = {}
-            for _i, part in ipairs(Theme.parts(name)) do
-                if #collectPartImages(part) > 0 then
-                    local key = part.group or Parts.groupOfType(part.type)
-                    if not buckets[key] then
-                        buckets[key] = { label = _(Parts.TYPE_LABEL[key] or key), parts = {} }
-                    end
-                    buckets[key].parts[#buckets[key].parts + 1] = part
-                end
-            end
-            local keys = {}
-            for k in pairs(buckets) do keys[#keys + 1] = k end
-            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-            local sections = {}
-            for _i, k in ipairs(keys) do
-                local group = buckets[k]
-                local rows = {}
-                for _i, part in ipairs(group.parts) do
-                    rows[#rows + 1] = function(iw)
-                        return partImagesRow(desktop, part, iw, k, _i == #group.parts)
-                    end
-                end
-                sections[#sections + 1] = {
-                    title = group.label, rows = rows, title_style = "body", title_bold = true,
-                }
-            end
-            if #sections == 0 then
-                sections[1] = { title = _("预览"), rows = { function(iw)
-                    return Row.widget({ width = iw, icon = "palette", chevron = false,
-                        title = _("这个主题没有图片"), subtitle = _("只有设置项") })
-                end } }
-            end
-            return sections
-        end,
-    }
+local function groupCaption(groups)
+    local labels = {}
+    for _i, key in ipairs(groups or {}) do
+        labels[#labels + 1] = _(Parts.TYPE_LABEL[key] or key)
+    end
+    if #labels == 0 then return _("无组件美化") end
+    return table.concat(labels, " · ")
 end
 
---- 单个主题：预览 / 应用 / 导出 / 删除
----@param desktop table|nil
----@param name string
----@param active string|nil 当前应用中的主题名
-local function themeItem(desktop, name, active)
-    local applied = name == active
-    choose(name, {
-        { value = "preview", text = _("预览"),
-          mandatory = _("查看该主题的所有图片") },
-        { value = "apply", text = _("应用"),
-          mandatory = applied and _("当前正在使用中") or _("点击应用") },
-        { value = "export", text = _("导出主题 zip"),
-          mandatory = _("导到指定文件夹") },
-        { value = "delete", text = _("删除"),
-          mandatory = applied and _("使用中的主题无法删除") or _("删掉存档和图片") },
-    }, nil, function(v)
-        local Theme = require("moonbeautify.themes.theme")
-        if v == "preview" then
-            Overlay.push(desktop, themePreviewPage(desktop, name))
-        elseif v == "apply" then
-            local function apply()
-                local ok, err = Theme.apply(name)
-                if ok then
-                    refreshOverlay(desktop)
-                    repaint(desktop)
-                    toast(_("已使用该主题"))
-                else
-                    toast(T(_("应用失败：%1"), err or ""))
-                end
-            end
-            if not Theme.unsaved(name) then return apply() end
-            require("ui.themes.widgets.confirm"):new{
-                text = _("当前外观有没保存进主题的修改，应用后会被替换掉。想留着请先取消，用「当前配置保存为主题」另存一份。"),
-                ok_text = _("仍然应用"),
-                ok_callback = apply,
-            }:show()
-        elseif v == "export" then
-            pickPath(desktop, nil, false, function(dir)
-                local ok, path_or_err = Theme.export(name, dir)
-                if ok then
-                    toast(T(_("已导出：%1"), path_or_err), 5)
-                else
-                    toast(T(_("导出失败：%1"), path_or_err or ""))
-                end
-            end)
-        elseif v == "delete" then
+--- 应用主题（有未保存修改时仍确认一次，避免静默覆盖）
+local function applyTheme(desktop, name)
+    local function apply()
+        local ok, err = Theme.apply(name)
+        if ok then
+            refreshOverlay(desktop)
+            repaint(desktop)
+            toast(_("已使用该主题"))
+        else
+            toast(T(_("应用失败：%1"), err or ""))
+        end
+    end
+    if not Theme.unsaved(name) then return apply() end
+    require("ui.themes.widgets.confirm"):new{
+        text = _("当前外观有没保存进主题的修改，应用后会被替换掉。想留着请先取消，用「当前配置保存为主题」另存一份。"),
+        ok_text = _("仍然应用"),
+        ok_callback = apply,
+    }:show()
+end
+
+local function deleteTheme(desktop, name, active)
+    if name == active then
+        toast(_("应用中删除失败，请先应用其他主题"))
+        return
+    end
+    require("ui.themes.widgets.confirm"):new{
+        text = T(_("删除主题「%1」？存档和图片都会清掉。"), name),
+        ok_text = _("删除"),
+        ok_callback = function()
             local ok, err = Theme.delete(name)
             if ok then
                 refreshOverlay(desktop)
                 toast(_("已删除主题"))
-            elseif err == "beautify_in_use" then
-                toast(_("应用中删除失败，请先应用其他主题"))
             else
                 toast(T(_("删除失败：%1"), err or _("主题目录删不掉")))
             end
-        end
-    end)
+        end,
+    }:show()
 end
 
---- 部件类型页：整页只列各种部件类型
-local function themeTypesPageTable(desktop)
+--- 同底栏图标页：36px ghost 图标按钮，不可用时禁用
+local function smallButton(icon, enabled, callback)
+    local size = UITheme.px(36)
+    return Button:new{
+        icon = icon, variant = "ghost", width = size, height = size,
+        enabled = enabled, callback = callback,
+    }
+end
+
+--- 全局应用列表一行：照底栏设置——左封面、中文案、右横排图标按钮
+local function themeCardRow(desktop, name, active, width)
+    local meta = Theme.meta(name) or {
+        name = name, author = "", pack_version = "", cover = nil, groups = {},
+    }
+    local applied = name == active
+    local title = meta.name
+    if applied then title = title .. " · " .. _("应用中") end
+    local author_line = meta.author ~= "" and meta.author or _("未知作者")
+    if meta.pack_version ~= "" then
+        author_line = author_line .. " · v" .. meta.pack_version
+    end
+    local gap = UITheme.px(4)
+    local opts = {
+        width = width,
+        chevron = false,
+        title = title,
+        subtitle = author_line .. " · " .. groupCaption(meta.groups),
+        height = 64,
+        status = HorizontalGroup:new{
+            align = "center",
+            smallButton("visibility", true, function()
+                Overlay.push(desktop, Preview.page(desktop, name))
+            end),
+            HorizontalSpan:new{ width = gap },
+            smallButton("check", not applied, function()
+                applyTheme(desktop, name)
+            end),
+            HorizontalSpan:new{ width = gap },
+            smallButton("delete", true, function()
+                deleteTheme(desktop, name, active)
+            end),
+        },
+    }
+    if meta.cover then
+        opts.image, opts.image_w, opts.image_h = meta.cover, 48, 48
+    else
+        opts.icon = "palette"
+    end
+    return Row.widget(opts)
+end
+
+--- 混搭：按部件类型浏览
+local function mixPageTable(desktop)
     return {
-        title = _("部件类型"),
+        title = _("混搭"),
         sections = function()
-            local Theme = require("moonbeautify.themes.theme")
-            local Parts = require("moonbeautify.themes.parts")
             local counts = {}
             for _i, part in ipairs(Theme.allParts()) do
                 local key = part.group or Parts.groupOfType(part.type)
                 counts[key] = (counts[key] or 0) + 1
             end
             local types = {}
-            for _i, key in ipairs({ "icons", "badge", "frame", "component",
-                                   "wallpaper", "lockscreen", "ime" }) do
+            for _i, key in ipairs({ "icons", "badge", "frame", "component", "wallpaper",
+                                   "lockscreen", "chrome", "font", "home", "ime" }) do
                 types[#types + 1] = { key = key, label = _(Parts.TYPE_LABEL[key] or key),
                                       count = counts[key] or 0 }
             end
@@ -222,13 +271,10 @@ local function themeTypesPageTable(desktop)
     }
 end
 
---- 某个部件类型下的部件页
 themeTypePartsPage = function(desktop, typeKey, label)
     return {
-        title = label or _(require("moonbeautify.themes.parts").TYPE_LABEL[typeKey] or typeKey),
+        title = label or _(Parts.TYPE_LABEL[typeKey] or typeKey),
         sections = function()
-            local Theme = require("moonbeautify.themes.theme")
-            local Parts = require("moonbeautify.themes.parts")
             local parts = {}
             for _i, part in ipairs(Theme.allParts()) do
                 local group = part.group or Parts.groupOfType(part.type)
@@ -239,32 +285,25 @@ themeTypePartsPage = function(desktop, typeKey, label)
     }
 end
 
---- 主题类型页：整页罗列已装主题
-local function themeTypeListPage(desktop)
+--- 全局应用：封面卡片列表
+local function globalPageTable(desktop)
     return {
-        title = _("主题类型"),
+        title = _("全局应用"),
         sections = function()
-            local Theme = require("moonbeautify.themes.theme")
             local active = Store.conf().active_theme
-            local activeStatus = active and (Theme.dirty(active) and _("应用中（有修改）") or _("应用中"))
             local rows = {}
             for _idx, name in ipairs(Theme.list()) do
                 rows[#rows + 1] = function(iw)
-                    local n, kb = Theme.stat(name)
-                    local applied = name == active
-                    return Row.widget({
-                        width = iw, icon = "palette", title = name,
-                        subtitle = T(_("%1 张图 · %2 KB"), n, kb),
-                        status = applied and activeStatus or nil,
-                        status_on = applied, chevron = true,
-                        callback = function() themeItem(desktop, name, active) end,
-                    })
+                    return themeCardRow(desktop, name, active, iw)
                 end
             end
             if #rows == 0 then
                 rows[1] = function(iw)
-                    return Row.widget({ width = iw, icon = "palette", chevron = false,
-                        title = _("还没有主题"), subtitle = _("先保存当前配置，或用电脑远程管理上传") })
+                    return Row.widget({
+                        width = iw, icon = "palette", chevron = false,
+                        title = _("还没有主题"),
+                        subtitle = _("先保存当前配置，或用电脑远程管理上传"),
+                    })
                 end
             end
             return { { rows = rows } }
@@ -272,7 +311,7 @@ local function themeTypeListPage(desktop)
     }
 end
 
---- 主题主页：保存 + 主题使用
+--- 主题主页
 ---@param desktop table|nil
 ---@return table page
 local function themePageTable(desktop)
@@ -285,7 +324,7 @@ local function themePageTable(desktop)
                         return Row.widget({
                             width = iw, icon = "save", chevron = true,
                             title = _("当前配置保存为主题"),
-                            subtitle = _("保存当前整套设置配置"),
+                            subtitle = _("填写名字、作者和版本号"),
                             callback = function() themeSave(desktop) end,
                         })
                     end,
@@ -294,17 +333,17 @@ local function themePageTable(desktop)
                     function(iw)
                         return Row.widget({
                             width = iw, icon = "dashboard_customize", chevron = true,
-                            title = _("按部件类型"),
-                            subtitle = _("底栏图标 / 吧唧 / 相框 / 壁纸…"),
-                            callback = function() Overlay.push(desktop, themeTypesPageTable(desktop)) end,
+                            title = _("混搭"),
+                            subtitle = _("按部件类型挑选，启用单个部件"),
+                            callback = function() Overlay.push(desktop, mixPageTable(desktop)) end,
                         })
                     end,
                     function(iw)
                         return Row.widget({
                             width = iw, icon = "palette", chevron = true,
-                            title = _("按主题类型"),
-                            subtitle = _("按主题套装查看，可预览里面各部件"),
-                            callback = function() Overlay.push(desktop, themeTypeListPage(desktop)) end,
+                            title = _("全局应用"),
+                            subtitle = _("整套主题预览、应用或删除"),
+                            callback = function() Overlay.push(desktop, globalPageTable(desktop)) end,
                         })
                     end,
                 } },
