@@ -11,10 +11,8 @@
 @module moonbeautify.render.effects
 --]]
 
-local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("moonbeautify.l10n")
-
-local C8 = Blitbuffer.Color8
+local Color = require("moonbeautify.render.color")
 
 local Effects = {}
 
@@ -104,7 +102,9 @@ end
 
 local function put(bb, shape, x, y, v)
     x, y = math.floor(x + 0.5), math.floor(y + 0.5)
-    if inside(shape, x, y) then bb:setPixel(x, y, C8(v < 0 and 0 or (v > 255 and 255 or math.floor(v)))) end
+    if inside(shape, x, y) then
+        Color.putGray(bb, x, y, v < 0 and 0 or (v > 255 and 255 or v), 255)
+    end
 end
 
 
@@ -185,8 +185,8 @@ end
 
 
 
---- 画一层特效
----@param bb table 目标位图（G8）
+--- 画一层特效（彩色 / 灰度缓冲都能写）
+---@param bb table 目标位图
 ---@param w number
 ---@param h number
 ---@param enabled table { glitter, rain, stars }

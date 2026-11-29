@@ -27,9 +27,8 @@ local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
 
 local Effects = require("moonbeautify.render.effects")
+local Color = require("moonbeautify.render.color")
 local nativeSize = require("moonbeautify.render.bg").nativeSize
-
-local C8 = Blitbuffer.Color8
 
 local Badge = {}
 
@@ -66,17 +65,7 @@ end
 
 
 
---- 取源图灰度（越界夹边）
-local function sampleGray(sbb, x, y)
-    local w, h = sbb:getWidth(), sbb:getHeight()
-    if x < 0 then x = 0 elseif x > w - 1 then x = w - 1 end
-    if y < 0 then y = 0 elseif y > h - 1 then y = h - 1 end
-    return sbb:getPixel(math.floor(x), math.floor(y)):getColor8().a
-end
-
-
-
---- 把用户素材按 alpha 叠上去（只叠在形状内）
+--- 把用户素材按 alpha 叠上去（只叠在形状内；彩色设备保留 RGB）
 ---@param bb table 目标
 ---@param obb table|nil 已解码到 w×h 的素材
 ---@param w number 素材（也就是吧唧本体）边长
@@ -90,18 +79,19 @@ local function blendOverlay(bb, obb, w, h, rc, ox, oy)
     for y = 0, h - 1 do
         for x = 0, w - 1 do
             if sdf(w, h, rc, x, y) <= 0 then
-                local px = obb:getPixel(x, y)
-                -- 源图可能是 Color8（无 alpha）或 Color8A（带 alpha，字段 .a=亮度 / .alpha=透明度）
-                local ca = px.getColor8A and px:getColor8A() or px
-                local alpha = ca.alpha
-                if alpha then
-                    if alpha > 6 then
-                        local dst = bb:getPixel(x + ox, y + oy):getColor8().a
-                        bb:setPixel(x + ox, y + oy, C8(math.floor(dst + (ca.a - dst) * alpha / 255)))
+                local sr, sg, sb, sa = Color.sample(obb, x, y)
+                if sa > 6 then
+                    if sa >= 250 then
+                        Color.put(bb, x + ox, y + oy, sr, sg, sb, 255)
+                    else
+                        local dr, dg, db = Color.sample(bb, x + ox, y + oy)
+                        local t = sa / 255
+                        Color.put(bb, x + ox, y + oy,
+                            math.floor(dr + (sr - dr) * t),
+                            math.floor(dg + (sg - dg) * t),
+                            math.floor(db + (sb - db) * t),
+                            255)
                     end
-                else
-                    -- 没有透明通道：直接按亮度覆盖
-                    bb:setPixel(x + ox, y + oy, C8(px:getColor8().a))
                 end
             end
         end
@@ -123,11 +113,11 @@ local function marginOf(w, ring)
     return (w - m * 2 >= 24) and m or 0
 end
 
---- 把一个像素画进位图（目标 BB8A，写 C8 会转成不透明像素）
+--- 把一个像素画进位图（光环描边）
 local function putPixel(bb, w, h, x, y, ink)
     x, y = math.floor(x), math.floor(y)
     if x < 0 or x >= w or y < 0 or y >= h then return end
-    bb:setPixel(x, y, C8(ink))
+    Color.putGray(bb, x, y, ink, 255)
 end
 
 --- 1px 细环（圆）：只画 |距离 - r| < 0.9 的像素
@@ -183,7 +173,7 @@ local function paintRing(bb, w, h, di, margin, shape)
 end
 
 --- 底图：照片（可旋转）+ 倒角 + 侧影 + 叠加素材 + 光环
---- 用 BB8A：没画到的角落 alpha=0，paintTo 用 alphablitFrom 时透出壁纸
+--- 彩色屏用 BBRGB32 保色；灰度屏仍用 BB8A。没画到的角落 alpha=0，透出壁纸。
 ---@param sbb table 已经缩放到 w×h 的源图（静态图或动图的某一帧，由调用方持有）
 ---@param w number
 ---@param h number
@@ -199,7 +189,7 @@ local function plateBase(sbb, w, h, angle, overlayOf, shape, ring)
     local margin = marginOf(w, ring)
     local di = w - margin * 2
 
-    local bb = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8A)
+    local bb = Blitbuffer.new(w, h, Color.bbType())
     local rc = cornerOf(shape, di)
     local cx, cy = margin + di / 2, margin + di / 2
     local ca, sa = math.cos(angle or 0), math.sin(angle or 0)
@@ -209,28 +199,26 @@ local function plateBase(sbb, w, h, angle, overlayOf, shape, ring)
         for x = 0, w - 1 do
             local dx = x + 0.5 - cx
             local sd = sdf(di, di, rc, x - margin, y - margin)
-            local v
             if sd <= 0 then
-                v = sampleGray(sbb, dx * ca - dy * sa + cx, dx * sa + dy * ca + cy)
+                local r, g, b = Color.sample(sbb, dx * ca - dy * sa + cx, dx * sa + dy * ca + cy)
                 -- 边缘渐暗 → 内圈亮线 → 外圈暗线，做出一圈金属倒角
-                if sd > -5 then v = v - (sd + 5) * 3 end
                 if sd > -1.1 then
-                    v = 38
+                    r, g, b = 38, 38, 38
                 elseif sd > -2.8 then
-                    v = 232
+                    r, g, b = 232, 232, 232
+                elseif sd > -5 then
+                    local delta = -(sd + 5) * 3
+                    r, g, b = Color.shade(r, g, b, delta)
                 end
+                Color.put(bb, x, y, r, g, b, 255)
             else
                 -- 侧影：同一个形状整体往右下偏 2/3 像素
                 local sd2 = sdf(di, di, rc, x - margin - 2.0, y - margin - 3.0)
                 if sd2 <= -1 then
-                    v = 200
+                    Color.putGray(bb, x, y, 200, 255)
                 elseif sd2 <= 0.6 then
-                    v = 236
+                    Color.putGray(bb, x, y, 236, 255)
                 end
-            end
-            if v then
-                if v < 0 then v = 0 elseif v > 255 then v = 255 end
-                bb:setPixel(x, y, C8(math.floor(v)))
             end
         end
     end
@@ -309,7 +297,7 @@ local function scaledSize(iw, ih, w, h, mode)
 end
 
 --- 把解出的 bb 按填充方式/选区摆进 w×h；返回一块新缓冲（入参一律释放）
---- badge 底图只用灰度，全程逐像素 getPixel 采样，不碰跨类型 blit。
+--- 彩色设备保留 RGB；灰度设备写灰阶。全程逐像素采样，不碰跨类型 blit。
 ---@param src table
 ---@param w number
 ---@param h number
@@ -320,9 +308,16 @@ end
 ---@return table|nil
 local function place(src, w, h, mode, ax, ay, focus)
     local sw, sh = src:getWidth(), src:getHeight()
-    local out = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8A)
-    local C8A = Blitbuffer.Color8A
+    local out = Blitbuffer.new(w, h, Color.bbType())
     local sx0, sy0, ox, oy
+    local function putAt(x, y, px, py)
+        if px < 0 or py < 0 or px >= sw or py >= sh then
+            Color.putGray(out, x, y, 255, 255)
+            return
+        end
+        local r, g, b, a = Color.sample(src, px, py)
+        Color.put(out, x, y, r, g, b, a > 0 and a or 255)
+    end
     if focus then
         -- 选区矩形（相对当前源），选区等比放大盖满目标、居中裁
         local fx = math.max(0, math.min(1, focus.x or 0))
@@ -341,7 +336,7 @@ local function place(src, w, h, mode, ax, ay, focus)
                 local py = rsy + math.floor((y + oy) / sc)
                 if px >= sw then px = sw - 1 end
                 if py >= sh then py = sh - 1 end
-                out:setPixel(x, y, C8A(math.floor(src:getPixel(px, py):getColor8().a), 255))
+                putAt(x, y, px, py)
             end
         end
         pcall(function() src:free() end)
@@ -356,11 +351,8 @@ local function place(src, w, h, mode, ax, ay, focus)
     end
     for y = 0, h - 1 do
         for x = 0, w - 1 do
-            local g
             if mode == "fit" then
-                local px, py = x - ox, y - oy
-                g = (px >= 0 and px < sw and py >= 0 and py < sh)
-                    and src:getPixel(px, py):getColor8().a or 255
+                putAt(x, y, x - ox, y - oy)
             else
                 local px, py
                 if mode == "fill" then
@@ -370,9 +362,8 @@ local function place(src, w, h, mode, ax, ay, focus)
                 end
                 if px >= sw then px = sw - 1 end
                 if py >= sh then py = sh - 1 end
-                g = src:getPixel(px, py):getColor8().a
+                putAt(x, y, px, py)
             end
-            out:setPixel(x, y, C8A(math.floor(g), 255))
         end
     end
     pcall(function() src:free() end)
@@ -454,6 +445,21 @@ end
 
 --- 重算底图（角度或帧变了才真的算）
 local function ensureBase(widget)
+    -- 彩/灰开关变了：旧缓冲类型不对，整份丢掉重解
+    local mode = Color.modeKey()
+    if widget._color_mode ~= mode then
+        if widget.base then pcall(function() widget.base:free() end) end
+        widget.base, widget.base_angle, widget.base_frame, widget.inner = nil, nil, nil, nil
+        if widget.src_bb then pcall(function() widget.src_bb:free() end) end
+        widget.src_bb = nil
+        if widget.frame_bbs then
+            for _k, v in pairs(widget.frame_bbs) do pcall(function() v:free() end) end
+            widget.frame_bbs = nil
+        end
+        if widget.buf then pcall(function() widget.buf:free() end) end
+        widget.buf = nil
+        widget._color_mode = mode
+    end
     local angle = widget.angle or 0
     local frame = widget.frames and (widget.frame or 1) or 0
     if widget.base and widget.base_angle == angle and (widget.base_frame or 0) == frame then return true end
@@ -473,8 +479,11 @@ local function compose(widget)
     local w, h = widget.dimen.w, widget.dimen.h
     -- 本体往里缩了（光环），特效也要缩进本体范围内，别落在环上
     local di = widget.inner or w
-    if not widget.buf then
-        widget.buf = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8A)
+    local want = Color.bbType()
+    if not widget.buf or widget.buf:getType() ~= want
+            or widget.buf:getWidth() ~= w or widget.buf:getHeight() ~= h then
+        if widget.buf then pcall(function() widget.buf:free() end) end
+        widget.buf = Blitbuffer.new(w, h, want)
     end
     widget.buf:blitFrom(widget.base, 0, 0, 0, 0, w, h)
     if widget.effects then
