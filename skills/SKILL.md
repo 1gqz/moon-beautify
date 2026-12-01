@@ -1,0 +1,210 @@
+---
+name: yuehua-theme
+description: >-
+  为普通用户生成月华美化主题包（一个 zip）。用户没有源码、没有模拟器、没有开发环境。
+  用户要做月华主题、换一套阅读器皮肤、生成主题 zip、上传到月华时使用。
+---
+
+# 为用户做一套月华主题
+
+你的成品是一个 zip 文件。用户把它上传到月华，再在阅读器里点一下就能用。你接触不到用户的阅读器，也不要向用户要源码、日志或截图环境。
+
+用户已经说了名字、画面和颜色，就直接做。缺了再问这三样，不要多问：
+
+1. 主题名（两个到六个字）
+2. 画面里是什么
+3. 纸的颜色和主色
+
+做完后把 zip 交给用户。只告诉他：用月读的远程管理，打开「主题管理」，把这个 zip 传上去即可。不要再写别的上传步骤。正在使用的同名主题导入后会变成「原名_2」，这一点只在名字撞上时提一句。
+
+## zip 里有什么
+
+压缩包根目录是这两个，也可以放在唯一的一级文件夹里：
+
+```
+theme.lua
+assets/
+```
+
+`theme.lua` 是一段 Lua，整个文件只有 `return { ... }`。不要写函数、循环、注释以外的语句，不要读文件，不要联网。导入时阅读器会执行这个文件。
+
+每张图都放在 `assets/` 里。`theme.lua` 里只写 `@assets/文件名`，文件名和压缩包里的文件一一对应，一个都不能少，也不要写压缩包里没有的图。
+
+壁纸两张用 jpg：`wall.jpg`、`wall_desktop.jpg`。其余全部用带透明底的 png。
+
+## 先定颜色
+
+用户给了纸色和主色就用用户的。没给全的，按同一色系补齐，不要留空，不要写 0。
+
+颜色在皮肤里写成整数，例如朱红是 `0xC64A2E`。阅读页背景单独写成 `"#C64A2E"` 这种字符串，色值与皮肤的 page 相同。
+
+要填的颜色：page（纸）、ink（字）、accent（主色）、muted、faint、disabled、gold、cream、track、border、dialog、card、selected、tab_halo。`theme_color` 等于 accent。
+
+锁屏卡片二选一，写进 `lock_screen_panel`：
+
+- `"plain"`：壁纸上直接放书名和封面，没有底。
+- `"clear"`：加一层能透出壁纸的薄白。
+
+壁纸本身已经干净，用 `plain`。壁纸花，字会看不清，用 `clear`。再写一句晚安，放进 `lock_screen_custom_message`。
+
+## theme.lua
+
+把下面整段抄进 `theme.lua`。只改主题名、`label` 里的名字、全部颜色、`theme_color`、阅读页 `background`、`lock_screen_panel`、晚安那句。几何数字、壁纸开关、文件名不要改。
+
+`conf` 是把每个部件里的 `conf` 合并成一张表，键名保持原样，颜色和图片路径与 `parts` 里相同。
+
+```lua
+return {
+  kind = "moonbeautify-theme",
+  version = 2,
+  name = "主题名",
+  author = "用户起的署名，没有就写用户",
+  pack_version = "1.0.0",
+  cover = "@assets/tab_home.png",
+  parts = {
+    { slot = "misc", type = "misc", label = "主题名表面", conf = { skin = {
+      page = 0xF4F0E4, ink = 0x1C1C1C, accent = 0x3E6B45,
+      muted = 0x6E7A68, faint = 0x5C6758, disabled = 0xD5D8CE,
+      gold = 0xE2B340, cream = 0xFFF8EE, track = 0xE4E6D8,
+      border = 0x3E6B45, dialog = 0xFBF8F0, card = 0xF7F3E8,
+      selected = 0xE7F0DC, tab_halo = 0xE2B340,
+      radius = 999, dialog_radius = 16, tile = "circle",
+      progress_height = 10, mark = 0,
+      popup_top = 96, popup_bottom = 72, dialog_pad = 96,
+      roof_pad = 24, roof_overlap = 22, toast_pad = 12,
+      card_line = true, switch = true, slider = true, marks = true,
+      title = "ink",
+      roof = "@assets/roof.png",
+      btn_primary = "@assets/btn_primary.png",
+      btn_normal = "@assets/btn_normal.png",
+      toast_bg = "@assets/toast.png",
+      toast_knot = "@assets/toast_knot.png",
+      pager_prev = "@assets/pager_prev.png",
+      pager_prev_off = "@assets/pager_prev_off.png",
+      pager_next = "@assets/pager_next.png",
+      pager_next_off = "@assets/pager_next_off.png",
+    } } },
+    { slot = "badge1", type = "badge", label = "吧唧 1", conf = {
+      badge_pick = "file", badge_src = "@assets/badge1.png",
+      badge_shape = "circle", badge_size = "m", badge_ring = "double", badge_fit = "fill",
+    } },
+    { slot = "badge2", type = "badge", label = "吧唧 2", conf = {
+      badge2_pick = "file", badge2_src = "@assets/badge2.png",
+      badge2_shape = "circle", badge2_size = "m", badge2_ring = "double", badge2_fit = "fill",
+    } },
+    { slot = "frame1", type = "frame", label = "相框 1", conf = {
+      frame_pick = "file", frame_src = "@assets/frame1.png",
+      frame_view = "single", frame_fit = "fill",
+    } },
+    { slot = "tab_icons", type = "icons", label = "底栏图标", conf = {
+      tab_icons = {
+        home = "@assets/tab_home.png", library = "@assets/tab_library.png",
+        subscribe = "@assets/tab_subscribe.png", store = "@assets/tab_store.png",
+        insight = "@assets/tab_insight.png", extensions = "@assets/tab_extensions.png",
+        settings = "@assets/tab_settings.png",
+      },
+      tab_order = { "home", "library", "subscribe", "store", "insight", "extensions", "settings" },
+    } },
+    { slot = "ime", type = "ime", label = "输入法", conf = { ime_bg = {
+      src = "@assets/ime_bg.png", key_alpha = 0, mascot = "@assets/ime_mascot.png",
+      regions = {
+        letter = { src = "@assets/ime_letter.png" },
+        number = { src = "@assets/ime_number.png" },
+        space = { src = "@assets/ime_space.png" },
+        symbol = { src = "@assets/ime_symbol.png" },
+        func = { src = "@assets/ime_func.png" },
+      },
+    } } },
+    { slot = "chrome", type = "chrome", label = "主题色", conf = {
+      theme_preset = nil, theme_color = 0x3E6B45, color_saturation = "standard",
+    } },
+    { slot = "reader", type = "reader", label = "阅读排版", conf = {
+      background = "#F4F0E4",
+      h_page_margins = { 48, 48 }, t_page_margin = 16, b_page_margin = 48,
+      sync_t_b_page_margins = 0,
+    } },
+    { slot = "wallpaper", type = "wallpaper", label = "界面壁纸", conf = {
+      wallpaper_enabled = true, wallpaper_desktop = false, wallpaper_dialog = true,
+      wallpaper_topbar = true, wallpaper_tabbar = true,
+      wallpaper_tabbar_plain = false, wallpaper_tabbar_translucent = true,
+      wallpaper_contain = false, wallpaper_opacity = 30,
+      wallpaper_custom_image = "@assets/wall.jpg",
+      wallpaper_home = true, wallpaper_image_home = "@assets/wall_desktop.jpg",
+      wallpaper_contain_home = false, wallpaper_opacity_home = 90,
+      wallpaper_library = true, wallpaper_image_library = "@assets/wall_desktop.jpg",
+      wallpaper_contain_library = false, wallpaper_opacity_library = 40,
+      wallpaper_store = true, wallpaper_image_store = "@assets/wall_desktop.jpg",
+      wallpaper_contain_store = false, wallpaper_opacity_store = 40,
+      wallpaper_subscribe = true, wallpaper_image_subscribe = "@assets/wall_desktop.jpg",
+      wallpaper_contain_subscribe = false, wallpaper_opacity_subscribe = 40,
+      wallpaper_insight = true, wallpaper_image_insight = "@assets/wall_desktop.jpg",
+      wallpaper_contain_insight = false, wallpaper_opacity_insight = 40,
+      wallpaper_settings = true, wallpaper_image_settings = "@assets/wall_desktop.jpg",
+      wallpaper_contain_settings = false, wallpaper_opacity_settings = 40,
+      wallpaper_image_dialog = "@assets/page_frame.png",
+      wallpaper_contain_dialog = true, wallpaper_opacity_dialog = 100,
+      wallpaper_reader = true, wallpaper_image_reader = "@assets/reader_page.png",
+      wallpaper_contain_reader = true, wallpaper_opacity_reader = 40,
+    } },
+    { slot = "lockscreen", type = "lockscreen", label = "锁屏壁纸", conf = {
+      lock_screen = "compose", lock_screen_background = "custom",
+      lock_screen_custom_image = "@assets/wall.jpg",
+      lock_screen_component = "current", lock_screen_position = "center-center",
+      lock_screen_panel = "plain", lock_screen_wide = true, lock_screen_split = true,
+      lock_screen_bill_period = "7d", lock_screen_poster_style = "vertical",
+      lock_screen_poster_sort = "recent_read", lock_screen_poster_source = "",
+      lock_screen_insight_page = "random",
+      lock_screen_custom_message = "今晚读到这儿。",
+    } },
+  },
+}
+```
+
+皮肤示例里的绿是占位。交给用户之前换成这套自己的颜色。
+
+## 每张图画什么
+
+用你自己的画图能力生成。提示词里写清主体、纸色和主色。比例用竖图 3:4，或者正方形。需要透明的，先画在品红色 `#FF00FF` 底上，生成后把品红抠成透明。
+
+所有图用同一套角色和同一套颜色。不要中途换画风。
+
+| 文件 | 画面 |
+|---|---|
+| `wall.jpg` | 竖图场景，锁屏用。上半留空，景物放在中下部 |
+| `wall_desktop.jpg` | 同一场景，桌面用，可以比锁屏略满 |
+| `page_frame.png` | 一张纸。纸色是 page，四边是主色的细框，角上可以有很小的装饰 |
+| `reader_page.png` | 阅读用的素纸，只有纸纹，没有框，没有角饰 |
+| `roof.png` | 一条细横檐，两端翘起。下沿大约五分之一是实心的檐，角色只从这道下沿探出来一点。檐的上方全部透明。不要画成一根粗木头 |
+| `btn_primary.png` | 主按钮牌匾。正中间横条的颜色完全均匀，花纹只留在左右两端 |
+| `btn_normal.png` | 次按钮牌匾，比主按钮淡，中间同样是一条均匀的颜色 |
+| `toast.png` | 横着的小牌匾，中间留出写字的空地。上面不要再加檐 |
+| `toast_knot.png` | 挂在牌匾右缘的小结，四周透明 |
+| `pager_prev.png` | 正方形，正中一个向左的箭头，四周透明 |
+| `pager_next.png` | 正方形，正中一个向右的箭头 |
+| `pager_prev_off.png` `pager_next_off.png` | 同一对箭头，颜色改淡，表示按不动 |
+| `tab_home.png` | 圆章，圆里画房子。图案顶到圆边，不要只在圆心画一个小点 |
+| `tab_library.png` | 圆章，圆里是书 |
+| `tab_subscribe.png` | 圆章，圆里是铃 |
+| `tab_store.png` | 圆章，圆里是铺子或袋子 |
+| `tab_insight.png` | 圆章，圆里是月亮 |
+| `tab_extensions.png` | 圆章，圆里是叶子 |
+| `tab_settings.png` | 圆章，圆里是开关或小匣子 |
+| `badge1.png` `badge2.png` | 两枚不同的圆头像 |
+| `frame1.png` | 一张可以竖着放照片的相框 |
+| `ime_bg.png` | 键盘的整张底图 |
+| `ime_letter.png` | 字母键的键面 |
+| `ime_number.png` | 数字键的键面 |
+| `ime_space.png` | 空格键的键面 |
+| `ime_symbol.png` | 符号键的键面 |
+| `ime_func.png` | 功能键的键面 |
+| `ime_mascot.png` | 蹲在键盘空档里的小角色，四周透明。不要用屋檐那张 |
+
+圆章七张都要画满。箭头保持细，不要画成粗块。牌匾中间必须是平的，否则拉宽以后会看到一条缝。
+
+## 交出之前核对
+
+- zip 能打开，里面有 `theme.lua`。
+- `theme.lua` 里每个 `@assets/` 名字，在 `assets/` 里都有这个文件。
+- 皮肤颜色没有一处还是示例绿，除非用户要的就是这个绿。
+- 文件里没有函数，没有网络地址，没有本机路径。
+- 进度条没有配图。不要另外做旋钮图、书摘图。
