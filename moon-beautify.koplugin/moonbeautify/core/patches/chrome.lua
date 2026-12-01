@@ -63,16 +63,60 @@ local function image(path)
 end
 
 --- 四角按短边等比贴，直边和中间取源图正中两像素。hollow 时不铺中间，给图片留出内容。
-local function frame_for(path, width, height, hollow)
+--- 九宫格的角要缩小。最近邻会把云纹打成台阶。
+local function smooth(src, width, height)
+    local sw, sh = src:getWidth(), src:getHeight()
+    if sw == width and sh == height then return src end
+    local out = Blitbuffer.new(width, height, src:getType())
+    local RGB = require("ffi").typeof("ColorRGB32")
+    local function sample(px, py)
+        if px < 0 then px = 0 elseif px >= sw then px = sw - 1 end
+        if py < 0 then py = 0 elseif py >= sh then py = sh - 1 end
+        local color = src:getPixel(px, py)
+        local alpha = color.alpha
+        if alpha == nil then alpha = 255 end
+        return color.r, color.g, color.b, alpha
+    end
+    for py = 0, height - 1 do
+        local sy = (py + 0.5) * sh / height - 0.5
+        local y0 = math.floor(sy)
+        local fy = sy - y0
+        if fy < 0 then fy = 0 end
+        for px = 0, width - 1 do
+            local sx = (px + 0.5) * sw / width - 0.5
+            local x0 = math.floor(sx)
+            local fx = sx - x0
+            if fx < 0 then fx = 0 end
+            local r00, g00, b00, a00 = sample(x0, y0)
+            local r10, g10, b10, a10 = sample(x0 + 1, y0)
+            local r01, g01, b01, a01 = sample(x0, y0 + 1)
+            local r11, g11, b11, a11 = sample(x0 + 1, y0 + 1)
+            local function mix(c00, c10, c01, c11)
+                local top = c00 + (c10 - c00) * fx
+                local bot = c01 + (c11 - c01) * fx
+                return math.floor(top + (bot - top) * fy + 0.5)
+            end
+            out:setPixel(px, py, RGB(
+                mix(r00, r10, r01, r11),
+                mix(g00, g10, g01, g11),
+                mix(b00, b10, b01, b11),
+                mix(a00, a10, a01, a11)))
+        end
+    end
+    return out
+end
+
+local function frame_for(path, width, height, hollow, cap_frac)
     local src = image(path)
     if not src or width < 40 or height < 18 then return nil end
-    local key = path .. "\0" .. width .. "x" .. height .. (hollow and "\0h" or "")
+    if type(cap_frac) ~= "number" then cap_frac = 0.42 end
+    local key = path .. "\0" .. width .. "x" .. height .. (hollow and "\0h" or "") .. cap_frac
     local hit = frame_cache[key]
     if hit ~= nil then return hit or nil end
     local sw, sh = src:getWidth(), src:getHeight()
     local function fit_cap(side, limit)
-        local cap = math.max(8, math.floor(side * 0.42))
-        return math.min(cap, math.floor((limit - 4) / 2))
+        local cap = math.max(8, math.floor(side * cap_frac))
+        return math.min(cap, math.floor((limit - 2) / 2))
     end
     local cap_src = math.min(fit_cap(math.min(sw, sh), sw), fit_cap(math.min(sw, sh), sh))
     local cap = math.min(fit_cap(math.min(width, height), width), fit_cap(math.min(width, height), height))
@@ -85,7 +129,7 @@ local function frame_for(path, width, height, hollow)
         if pw < 1 or ph < 1 or piece_w < 1 or piece_h < 1 then return end
         local tmp = Blitbuffer.new(piece_w, piece_h, src:getType())
         tmp:blitFrom(src, 0, 0, sx, sy, piece_w, piece_h)
-        local scaled = (piece_w == pw and piece_h == ph) and tmp or tmp:scale(pw, ph)
+        local scaled = (piece_w == pw and piece_h == ph) and tmp or smooth(tmp, pw, ph)
         if scaled ~= tmp then tmp:free() end
         out:blitFrom(scaled, dx, dy, 0, 0, pw, ph)
         scaled:free()
@@ -155,14 +199,55 @@ local function paint_child(box, bb, x, y)
         y + math.floor((box.box_h - size.h) / 2))
 end
 
+--- 中国结挂在牌匾右缘的中线上。结心在图的上端，流苏垂到框下面，不压住角上的云纹。
+local function paint_knot(bb, path, x, y, width, height)
+    local src = image(path)
+    if not src or height < 18 then return end
+    local sw, sh = src:getWidth(), src:getHeight()
+    local dh = math.floor(height * 1.65)
+    local dw = math.max(1, math.floor(sw * dh / sh))
+    local limit = math.floor(height * 0.72)
+    if dw > limit and dw > 0 then
+        dh = math.floor(dh * limit / dw)
+        dw = limit
+    end
+    local key = path .. "\0k" .. dw .. "x" .. dh
+    local scaled = place_cache[key]
+    if scaled == nil then
+        scaled = smooth(src, dw, dh)
+        place_cache[key] = scaled
+    end
+    local dx = x + width - math.floor(dw * 0.48)
+    local dy = y + math.floor(height / 2) - math.floor(dh * 0.09)
+    blit(bb, scaled, dx, dy)
+end
+
+--- 覆盖图压进面板的像素。和屋檐同一百分比，没写按 22。
+---@param height number
+---@return number
+local function tuck(height)
+    local value = skin()
+    local pct = value and tonumber(value.roof_overlap)
+    if not pct or pct ~= pct or pct < 0 then pct = 22 end
+    if pct > 90 then pct = 90 end
+    return math.floor(height * pct / 100)
+end
+
 local function paint_cover(bb, path, x, y, width, height, edge)
     local cover = fit_width(path, width)
     if not cover then return end
     local ch = cover:getHeight()
-    local overlap = math.max(8, math.floor(ch * 0.22))
+    local overlap = tuck(ch)
     local cy = edge == "top" and (y - ch + overlap) or (y + height - overlap)
-    if cy < 0 then cy = 0 end
-    blit(bb, cover, x + math.floor((width - cover:getWidth()) / 2), cy)
+    local dx = x + math.floor((width - cover:getWidth()) / 2)
+    if edge == "top" and cy < 0 then
+        local sy = -cy
+        if sy < ch then
+            blit_region(bb, cover, dx, 0, 0, sy, cover:getWidth(), ch - sy)
+        end
+        return
+    end
+    blit(bb, cover, dx, cy)
 end
 
 local function paint_box(self, bb, x, y)
@@ -170,7 +255,7 @@ local function paint_box(self, bb, x, y)
     if type(spec) == "table" then
         local w, h = self.box_w, self.box_h
         if spec.bg and type(w) == "number" then
-            local frame = frame_for(spec.bg, w, h, false)
+            local frame = frame_for(spec.bg, w, h, false, spec.knot and 0.50 or nil)
             if frame then
                 blit(bb, frame, x, y)
                 paint_child(self, bb, x, y)
@@ -178,6 +263,7 @@ local function paint_box(self, bb, x, y)
         end
         if spec.top then paint_cover(bb, spec.top, x, y, w, h, "top") end
         if spec.bottom then paint_cover(bb, spec.bottom, x, y, w, h, "bottom") end
+        if spec.knot then paint_knot(bb, spec.knot, x, y, w, h) end
     end
     if self._input_bg and type(self.box_w) == "number" then
         local frame = frame_for(self._input_bg, self.box_w, self.box_h, false)
@@ -215,9 +301,45 @@ local function specOf(kind)
     local bg = pathOf(value[kind .. "_bg"])
     local top = pathOf(value[kind .. "_top"])
     local bottom = pathOf(value[kind .. "_bottom"])
+    local knot = pathOf(value[kind .. "_knot"])
     local pad = pxOf(value[kind .. "_pad"])
-    if not bg and not top and not bottom and pad <= 0 then return nil end
-    return { bg = bg, top = top, bottom = bottom, pad = pad, own = bg or top or bottom }
+    if not bg and not top and not bottom and not knot and pad <= 0 then return nil end
+    return { bg = bg, top = top, bottom = bottom, knot = knot, pad = pad, own = bg or top or bottom or knot }
+end
+
+--- 提示有自己的牌匾时，按文字收成一块，字居中，底透出牌匾。
+local function fit_toast(modal, spec)
+    local Text = require("ui.themes.widgets.text")
+    local Box = require("ui.themes.widgets.box")
+    local Theme = require("ui.themes")
+    local VerticalGroup = require("ui/widget/verticalgroup")
+    local HorizontalSpan = require("ui/widget/horizontalspan")
+    local line = Text.line("body", modal.text)
+    local tw = line:getSize().w
+    local maxw = modal:innerWidth()
+    local inner = math.min(maxw, math.max(tw + 200, 380))
+    local pad = Theme.px(modal.theme.space.lg) + (spec.pad or 0)
+    local value = skin()
+    local group = VerticalGroup:new{
+        align = "center",
+        HorizontalSpan:new{ width = inner },
+        Text.box("body", modal.text, inner, {
+            transparent = true,
+            align = "center",
+            color = value and value.ink or nil,
+        }),
+    }
+    -- 牌匾自己有边。沿用弹窗阴影会在框下多出一条灰。
+    local style = {}
+    for key, item in pairs(modal.theme.dialog) do style[key] = item end
+    style.shadow = 0
+    style.border = 0
+    return Box:new{
+        style = style,
+        padding = pad,
+        width = inner + pad * 2,
+        group,
+    }
 end
 
 local function hook_dialog()
@@ -228,8 +350,16 @@ local function hook_dialog()
     local orig = Modal.setDialog
     function Modal:setDialog(opts)
         orig(self, opts)
-        local spec = specOf(kindOf(self) or "")
+        local kind = kindOf(self) or ""
+        local spec = specOf(kind)
         if not spec then return end
+        if kind == "toast" and spec.bg and self.text then
+            local fitted = fit_toast(self, spec)
+            fitted._chrome = spec
+            fitted._chrome_own = true
+            self:setPanel(fitted)
+            return
+        end
         local box = self[1]
         local pad = spec.pad or 0
         if pad > 0 and box and box[1] and type(box.box_w) == "number" then
@@ -339,6 +469,82 @@ local function hook_tabs()
     end
 end
 
+--- 相框壁纸左下角的图案（熊猫）会盖住贴边的上一页键。量出图案右缘，翻页条靠上时让开。
+local corner_cache
+local function corner_span()
+    if corner_cache then return corner_cache.right, corner_cache.top end
+    local function none()
+        corner_cache = { right = 0, top = 99999 }
+        return 0, 99999
+    end
+    local ok, conf = pcall(function()
+        return require("utils.settings").get("features.wallpaper")
+    end)
+    local path = ok and type(conf) == "table" and conf.wallpaper_enabled ~= false
+        and conf.wallpaper_dialog ~= false and conf.wallpaper_image_dialog
+    if type(path) ~= "string" or path == "" then return none() end
+    local src_ok, src = pcall(function() return RenderImage:renderImageFile(path, false) end)
+    if not src_ok or not src then return none() end
+    local w, h = src:getWidth(), src:getHeight()
+    local paper = src:getPixel(math.floor(w / 2), math.floor(h / 2)):getColorRGB32()
+    local function busy(x, y)
+        local c = src:getPixel(x, y):getColorRGB32()
+        if (c.alpha or 255) < 200 then return false end
+        local dr = c.r - paper.r
+        local dg = c.g - paper.g
+        local db = c.b - paper.b
+        return dr * dr + dg * dg + db * db > 50 * 50
+    end
+    local margin = 40
+    local right, top = 0, h
+    for y = math.floor(h * 0.62), h - margin, 6 do
+        for x = margin, math.floor(w * 0.5), 6 do
+            if busy(x, y) then
+                if x > right then right = x end
+                if y < top then top = y end
+            end
+        end
+    end
+    src:free()
+    local screen = require("device").screen
+    local sw, sh = screen:getWidth(), screen:getHeight()
+    if w > 0 and h > 0 and (w ~= sw or h ~= sh) then
+        right = math.floor(right * sw / w)
+        top = math.floor(top * sh / h)
+    end
+    corner_cache = { right = right, top = top }
+    return right, top
+end
+
+local function clear_corner(widget)
+    local orig = widget.paintTo
+    widget.paintTo = function(self, bb, x, y)
+        local row = self[1]
+        if type(row) == "table" and not row._corner_done then
+            local ok, right, top = pcall(corner_span)
+            if not ok then right, top = 0, 99999 end
+            local size = row:getSize()
+            local screen_w = bb:getWidth()
+            -- 底边整幅都是花纹时，右缘会量到屏幕中部。按这个让位，翻页条就不再横贯全屏。
+            if screen_w > 0 and right > screen_w * 0.3 then right = 0 end
+            if size and right > 0 and y + size.h > top and x < right then
+                local shift = right + 12 - x
+                local btn_w = row[1] and row[1]:getSize().w or 0
+                if shift > 8 and shift < size.w - btn_w * 2 - 48 then
+                    table.insert(row, 1, require("ui/widget/horizontalspan"):new{ width = shift })
+                    local center = row[3]
+                    if center and center.dimen then
+                        center.dimen.w = math.max(48, center.dimen.w - shift)
+                    end
+                    row:resetLayout()
+                end
+            end
+            row._corner_done = true
+        end
+        return orig(self, bb, x, y)
+    end
+end
+
 local function hook_pager()
     local Pager = require("ui.themes.widgets.pager")
     if Pager._chrome then return end
@@ -348,19 +554,30 @@ local function hook_pager()
         local widget = orig(opts)
         local value = skin()
         if not value then return widget end
-        local prev, nxt = pathOf(value.pager_prev), pathOf(value.pager_next)
-        if not prev and not nxt then return widget end
+        local prev = pathOf(value.pager_prev)
+        local prev_off = pathOf(value.pager_prev_off) or prev
+        local nxt = pathOf(value.pager_next)
+        local nxt_off = pathOf(value.pager_next_off) or nxt
+        if not prev and not prev_off and not nxt and not nxt_off then return widget end
         local row = widget[1]
         if type(row) ~= "table" then return widget end
         local Image = require("ui.themes.widgets.image")
-        local function swap(button, picture)
-            local box = picture and button and button[1]
+        local function swap(button, on_pic, off_pic)
+            if not button then return end
+            local picture = button.enabled == false and off_pic or on_pic
+            local box = picture and button[1]
             if not box or type(box.box_w) ~= "number" then return end
-            local side = math.max(8, math.min(box.box_w, box.box_h))
-            box[1] = Image.widget{ src = picture, width = side, height = side, stretch = false, style = {}, fallback = "" }
+            -- 翻页图按图标尺寸画。撑满按钮会变成一块又大又粗的箭头。
+            local t = require("ui.themes").current()
+            local side = require("ui.themes").px(t.control.icon)
+            side = math.max(8, math.min(side, box.box_w, box.box_h))
+            local icon = Image.widget{ src = picture, width = side, height = side, stretch = false, style = {}, fallback = "" }
+            icon._image_frame = nil
+            box[1] = icon
         end
-        swap(row[1], prev)
-        swap(row[#row], nxt)
+        swap(row[1], prev, prev_off)
+        swap(row[#row], nxt, nxt_off)
+        clear_corner(widget)
         return widget
     end
 end
@@ -391,17 +608,6 @@ local function hook_image()
     end
 end
 
-local function hook_progress_dialog()
-    local ProgressDialog = require("ui.themes.widgets.progress_dialog")
-    if ProgressDialog._chrome then return end
-    ProgressDialog._chrome = true
-    local orig = ProgressDialog.init
-    function ProgressDialog:init(...)
-        orig(self, ...)
-        if self.bar then self.bar._yuehua_knob = true end
-    end
-end
-
 local function hook_box()
     local Box = require("ui.themes.widgets.box")
     if Box._chrome_hook then return end
@@ -421,7 +627,6 @@ function M.install()
     hook_pager()
     hook_input()
     hook_image()
-    hook_progress_dialog()
 end
 
 return M
