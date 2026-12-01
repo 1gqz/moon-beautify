@@ -6,8 +6,8 @@ ext.beautify.skin.popup_top / popup_bottom，物理像素。0 或没写就是原
 顶部和底部，多出来的行不画。上滑看下面的行，滑回顶之后再下滑才关窗。
 只动设置弹窗，不管确认框和输入框。
 
-dialog_pad 同样是物理像素。全屏列表（文件选择器这类）铺了相框壁纸时，
-四边各收进这么多，标题、行和翻页条落在框内。0 或没写不收。居中小弹窗不动。
+dialog_pad 同样是物理像素。全屏页（列表、文本查看、图标选择、出错页、主题组件演示）
+铺了相框壁纸时，四边各收进这么多，标题和正文落在框内。0 或没写不收。居中小弹窗不动。
 
 @module moonbeautify.core.patches.popup
 --]]
@@ -251,7 +251,8 @@ end
 ---@return number|nil full_w
 ---@return number|nil full_h
 local function begin_pad(self)
-    if self.centered or not self.covers_fullscreen then return nil end
+    -- 出错页的 covers_fullscreen 要等 init 第一行才写上，全屏标记本身已经在。
+    if self.centered or not (self.covers_fullscreen or self.fullscreen == true) then return nil end
     local dimen = self.dimen
     if not dimen or dimen.w < 1 or dimen.h < 1 then return nil end
     local n = gap("dialog_pad")
@@ -289,22 +290,54 @@ local function end_pad(self, _pad, w, h, ok, err)
     self._focus_dirty = true
 end
 
+--- 文本查看 / 图标选择的实例内边距。定义在下面，这里先占位，避免钩子读到全局。
+local arm_page_pad
+
+--- 主题组件演示的全屏页自己排版，不走列表。body 是构建函数的只有这一页。
+local function hook_gallery()
+    local Modal = require("ui.themes.widgets.modal")
+    if Modal._gallery_pad then return end
+    Modal._gallery_pad = true
+    local orig = Modal.init
+    function Modal:init(...)
+        orig(self, ...)
+        arm_page_pad(self)
+        if self._gallery_wrapped or type(self.body) ~= "function" or not self.covers_fullscreen then
+            return
+        end
+        local rebuild = self.rebuild
+        if type(rebuild) ~= "function" then return end
+        self._gallery_wrapped = true
+        function self:rebuild(...)
+            if self._in_frame_pad then return rebuild(self, ...) end
+            local pad, w, h = begin_pad(self)
+            if not pad then return rebuild(self, ...) end
+            self._in_frame_pad = true
+            local ok, err = pcall(rebuild, self, ...)
+            self._in_frame_pad = nil
+            end_pad(self, pad, w, h, ok, err)
+        end
+    end
+end
+
 local function hook_list()
     local List = require("ui.themes.widgets.list")
     if List._frame_pad then return end
     List._frame_pad = true
     local orig_update = List.updateView
     local orig_rebuild = List.rebuild
+    -- 安装标记挂在类上，名字是 List._frame_pad。实例再写同名键，
+    -- 清掉之后会顺着元表读回类上的 true，切换页签就不再收内边距。
     function List:updateView()
         local pad, w, h = begin_pad(self)
         if not pad then return orig_update(self) end
-        self._frame_pad = true
+        self._in_frame_pad = true
         local ok, err = pcall(orig_update, self)
-        self._frame_pad = nil
+        self._in_frame_pad = nil
         end_pad(self, pad, w, h, ok, err)
     end
     function List:rebuild()
-        if self._frame_pad then return orig_rebuild(self) end
+        if self._in_frame_pad then return orig_rebuild(self) end
         local pad, w, h = begin_pad(self)
         if not pad then return orig_rebuild(self) end
         local ok, err = pcall(orig_rebuild, self)
@@ -312,9 +345,55 @@ local function hook_list()
     end
 end
 
+--- 文本查看、图标选择在自己的 init 里按 dimen 排。
+--- 月读的模块加载器会把别的插件先 require 到的类换掉，类上的钩子留不住。
+--- 只认这两个文件，包在实例上；桌面、详情、设置页、锁屏不收。
+---@param self table
+function arm_page_pad(self)
+    if self._page_pad or self.centered or self.fullscreen == false or self.width or self.height then
+        return
+    end
+    local info = debug.getinfo(self.init, "S")
+    local src = info and info.source or ""
+    if not (src:find("text_viewer.lua", 1, true) or src:find("icon_picker.lua", 1, true)) then
+        return
+    end
+    local dimen = self.dimen
+    if not dimen then return end
+    local n = gap("dialog_pad")
+    if n <= 0 then return end
+    local max_pad = math.floor(math.min(dimen.w, dimen.h) / 2) - 40
+    if max_pad < 1 then return end
+    n = math.min(n, max_pad)
+    local full_w, full_h = dimen.w, dimen.h
+    self._page_pad = n
+    self._pad_full_w, self._pad_full_h = full_w, full_h
+    dimen.w, dimen.h = full_w - n * 2, full_h - n * 2
+    local rebuild = self.rebuild
+    local set_panel = self.setPanel
+    -- 翻页时 dimen 已铺回整屏，排版前再收一次。
+    function self:rebuild(...)
+        local box = self.dimen
+        if box.w == self._pad_full_w and box.h == self._pad_full_h then
+            box.w = self._pad_full_w - self._page_pad * 2
+            box.h = self._pad_full_h - self._page_pad * 2
+        end
+        return rebuild(self, ...)
+    end
+    function self:setPanel(panel)
+        set_panel(self, panel)
+        local fw, fh = self._pad_full_w, self._pad_full_h
+        self.dimen.w, self.dimen.h = fw, fh
+        local size = self[1]:getSize()
+        self.panel_x = math.floor((fw - size.w) / 2)
+        self.panel_y = math.floor((fh - size.h) / 2)
+    end
+end
+
 function M.install()
     hook_box()
     hook_settings()
+    hook_gallery()
     hook_list()
 end
 
