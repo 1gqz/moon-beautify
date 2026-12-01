@@ -1,0 +1,427 @@
+--[[--
+各控件自己的框图：背景九宫格、内边距、顶底覆盖、底栏图、翻页图标、输入底、图片边框。
+
+没写的键什么都不做。弹窗屋檐、全屏列表内边距、按钮牌匾仍走原来的钩子。
+某个控件自己设了背景或覆盖之后，这一只框不再套弹窗的金线和屋檐。
+
+@module moonbeautify.core.patches.chrome
+--]]
+
+local Blitbuffer = require("ffi/blitbuffer")
+local Geom = require("ui/geometry")
+local RenderImage = require("ui/renderimage")
+local Widget = require("ui/widget/widget")
+
+local M = {}
+
+local images = {}
+local frame_cache = {}
+local place_cache = {}
+
+local function skin()
+    local ok, conf = pcall(function()
+        return require("moonbeautify.core.store").conf()
+    end)
+    local value = ok and type(conf) == "table" and conf.skin or nil
+    if type(value) ~= "table" or next(value) == nil then return nil end
+    return value
+end
+
+local function pathOf(value)
+    if type(value) ~= "string" or value == "" then return nil end
+    return value
+end
+
+local function pxOf(value)
+    local n = math.floor(tonumber(value) or 0)
+    if n < 0 then n = 0 end
+    return n
+end
+
+local function align(bb, src)
+    if not (bb.getInverse and src.getInverse and src.setInverse and src.invertRect) then return end
+    if bb:getInverse() == src:getInverse() then return end
+    src:invertRect(0, 0, src:getWidth(), src:getHeight())
+    src:setInverse(bb:getInverse())
+end
+
+local function blit(bb, src, dx, dy)
+    align(bb, src)
+    local w, h = src:getWidth(), src:getHeight()
+    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, 0, 0, w, h) end)
+    if not ok then pcall(function() bb:blitFrom(src, dx, dy, 0, 0, w, h) end) end
+end
+
+local function image(path)
+    path = pathOf(path)
+    if not path then return nil end
+    local hit = images[path]
+    if hit ~= nil then return hit or nil end
+    local ok, bb = pcall(function() return RenderImage:renderImageFile(path, false) end)
+    images[path] = (ok and bb) or false
+    return images[path] or nil
+end
+
+--- 四角按短边等比贴，直边和中间取源图正中两像素。hollow 时不铺中间，给图片留出内容。
+local function frame_for(path, width, height, hollow)
+    local src = image(path)
+    if not src or width < 40 or height < 18 then return nil end
+    local key = path .. "\0" .. width .. "x" .. height .. (hollow and "\0h" or "")
+    local hit = frame_cache[key]
+    if hit ~= nil then return hit or nil end
+    local sw, sh = src:getWidth(), src:getHeight()
+    local function fit_cap(side, limit)
+        local cap = math.max(8, math.floor(side * 0.42))
+        return math.min(cap, math.floor((limit - 4) / 2))
+    end
+    local cap_src = math.min(fit_cap(math.min(sw, sh), sw), fit_cap(math.min(sw, sh), sh))
+    local cap = math.min(fit_cap(math.min(width, height), width), fit_cap(math.min(width, height), height))
+    if cap_src < 4 or cap < 4 then
+        frame_cache[key] = false
+        return nil
+    end
+    local out = Blitbuffer.new(width, height, src:getType())
+    local function piece(dx, dy, pw, ph, sx, sy, piece_w, piece_h)
+        if pw < 1 or ph < 1 or piece_w < 1 or piece_h < 1 then return end
+        local tmp = Blitbuffer.new(piece_w, piece_h, src:getType())
+        tmp:blitFrom(src, 0, 0, sx, sy, piece_w, piece_h)
+        local scaled = (piece_w == pw and piece_h == ph) and tmp or tmp:scale(pw, ph)
+        if scaled ~= tmp then tmp:free() end
+        out:blitFrom(scaled, dx, dy, 0, 0, pw, ph)
+        scaled:free()
+    end
+    local mx = math.max(cap_src, math.min(sw - cap_src - 2, math.floor(sw / 2) - 1))
+    local my = math.max(cap_src, math.min(sh - cap_src - 2, math.floor(sh / 2) - 1))
+    local mid_w, mid_h = width - cap * 2, height - cap * 2
+    piece(0, 0, cap, cap, 0, 0, cap_src, cap_src)
+    piece(width - cap, 0, cap, cap, sw - cap_src, 0, cap_src, cap_src)
+    piece(0, height - cap, cap, cap, 0, sh - cap_src, cap_src, cap_src)
+    piece(width - cap, height - cap, cap, cap, sw - cap_src, sh - cap_src, cap_src, cap_src)
+    piece(cap, 0, mid_w, cap, mx, 0, 2, cap_src)
+    piece(cap, height - cap, mid_w, cap, mx, sh - cap_src, 2, cap_src)
+    piece(0, cap, cap, mid_h, 0, my, cap_src, 2)
+    piece(width - cap, cap, cap, mid_h, sw - cap_src, my, cap_src, 2)
+    if not hollow then piece(cap, cap, mid_w, mid_h, mx, my, 2, 2) end
+    frame_cache[key] = out
+    return out
+end
+
+local function blit_region(bb, src, dx, dy, sx, sy, sw, sh)
+    align(bb, src)
+    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
+    if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
+end
+
+--- 按尺寸：整张放进格子，多出来的边不填。撑满：铺满后裁掉多余的边。
+local function paint_fit(bb, path, x, y, width, height, mode)
+    local src = image(path)
+    if not src or width < 8 or height < 8 then return end
+    local sw, sh = src:getWidth(), src:getHeight()
+    local scale = mode == "fill" and math.max(width / sw, height / sh) or math.min(width / sw, height / sh)
+    local dw = math.max(1, math.floor(sw * scale + 0.5))
+    local dh = math.max(1, math.floor(sh * scale + 0.5))
+    local key = path .. "\0" .. dw .. "x" .. dh
+    local scaled = place_cache[key]
+    if scaled == nil then
+        scaled = src:scale(dw, dh)
+        place_cache[key] = scaled
+    end
+    if mode == "fill" then
+        blit_region(bb, scaled, x, y, math.floor((dw - width) / 2), math.floor((dh - height) / 2), width, height)
+        return
+    end
+    blit(bb, scaled, x + math.floor((width - dw) / 2), y + math.floor((height - dh) / 2))
+end
+
+local function fit_width(path, width)
+    local src = image(path)
+    if not src or width < 16 then return nil end
+    local sw, sh = src:getWidth(), src:getHeight()
+    local height = math.max(6, math.floor(sh * width / sw))
+    local key = path .. "\0w" .. width
+    local hit = place_cache[key]
+    if hit ~= nil then return hit or nil end
+    local scaled = src:scale(width, height)
+    place_cache[key] = scaled
+    return scaled
+end
+
+local function paint_child(box, bb, x, y)
+    local child = box[1]
+    if not child or not child.paintTo then return end
+    local size = child:getSize()
+    child:paintTo(bb,
+        x + math.floor((box.box_w - size.w) / 2),
+        y + math.floor((box.box_h - size.h) / 2))
+end
+
+local function paint_cover(bb, path, x, y, width, height, edge)
+    local cover = fit_width(path, width)
+    if not cover then return end
+    local ch = cover:getHeight()
+    local overlap = math.max(8, math.floor(ch * 0.22))
+    local cy = edge == "top" and (y - ch + overlap) or (y + height - overlap)
+    if cy < 0 then cy = 0 end
+    blit(bb, cover, x + math.floor((width - cover:getWidth()) / 2), cy)
+end
+
+local function paint_box(self, bb, x, y)
+    local spec = self._chrome
+    if type(spec) == "table" then
+        local w, h = self.box_w, self.box_h
+        if spec.bg and type(w) == "number" then
+            local frame = frame_for(spec.bg, w, h, false)
+            if frame then
+                blit(bb, frame, x, y)
+                paint_child(self, bb, x, y)
+            end
+        end
+        if spec.top then paint_cover(bb, spec.top, x, y, w, h, "top") end
+        if spec.bottom then paint_cover(bb, spec.bottom, x, y, w, h, "bottom") end
+    end
+    if self._input_bg and type(self.box_w) == "number" then
+        local frame = frame_for(self._input_bg, self.box_w, self.box_h, false)
+        if frame then
+            blit(bb, frame, x, y)
+            paint_child(self, bb, x, y)
+        end
+    end
+    if self._image_frame and type(self.box_w) == "number" then
+        local frame = frame_for(self._image_frame, self.box_w, self.box_h, true)
+        if frame then blit(bb, frame, x, y) end
+    end
+end
+
+--- 全屏页不是这种小弹窗。提示、动作表、设置弹窗各自认自己的键，其余弹窗认 modal_*。
+local function kindOf(modal)
+    if modal.covers_fullscreen then return nil end
+    if modal.close_on_tap and modal.text ~= nil and modal.items == nil and modal.fields == nil then
+        return "toast"
+    end
+    if type(modal.items) == "function" then return "settings" end
+    if type(modal.items) == "table" and modal.page then return "sheet" end
+    return "modal"
+end
+
+local function specOf(kind)
+    local value = skin()
+    if not value then return nil end
+    if kind == "modal" then
+        local bg, bottom = pathOf(value.modal_bg), pathOf(value.modal_bottom)
+        local pad = pxOf(value.modal_pad)
+        if not bg and not bottom and pad <= 0 then return nil end
+        return { bg = bg, top = pathOf(value.roof), bottom = bottom, pad = pad, own = bg ~= nil or bottom ~= nil }
+    end
+    local bg = pathOf(value[kind .. "_bg"])
+    local top = pathOf(value[kind .. "_top"])
+    local bottom = pathOf(value[kind .. "_bottom"])
+    local pad = pxOf(value[kind .. "_pad"])
+    if not bg and not top and not bottom and pad <= 0 then return nil end
+    return { bg = bg, top = top, bottom = bottom, pad = pad, own = bg or top or bottom }
+end
+
+local function hook_dialog()
+    local Modal = require("ui.themes.widgets.modal")
+    local Box = require("ui.themes.widgets.box")
+    if Modal._chrome then return end
+    Modal._chrome = true
+    local orig = Modal.setDialog
+    function Modal:setDialog(opts)
+        orig(self, opts)
+        local spec = specOf(kindOf(self) or "")
+        if not spec then return end
+        local box = self[1]
+        local pad = spec.pad or 0
+        if pad > 0 and box and box[1] and type(box.box_w) == "number" then
+            box = Box:new{
+                style = box.style,
+                padding = (box.padding or 0) + pad,
+                width = box.box_w + pad * 2,
+                height = box.box_h + pad * 2,
+                box[1],
+            }
+            self:setPanel(box)
+        end
+        if not box then return end
+        box._chrome = spec
+        box._chrome_own = spec.own and true or nil
+    end
+end
+
+local function hook_titlebar()
+    local TitleBar = require("ui.themes.widgets.titlebar")
+    if TitleBar._chrome then return end
+    TitleBar._chrome = true
+    local orig = TitleBar.widget
+    local orig_height = TitleBar.height
+    local Wrap = Widget:extend{ pad = 0, path = nil }
+    function Wrap:init()
+        local size = self[1]:getSize()
+        self.dimen = Geom:new{ w = size.w + self.pad * 2, h = size.h + self.pad * 2 }
+    end
+    function Wrap:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        local frame = self.path and frame_for(self.path, self.dimen.w, self.dimen.h, false)
+        if frame then blit(bb, frame, x, y) end
+        self[1]:paintTo(bb, x + self.pad, y + self.pad)
+    end
+    function TitleBar.height()
+        local h = orig_height()
+        local value = skin()
+        return h + pxOf(value and value.titlebar_pad) * 2
+    end
+    function TitleBar.widget(opts)
+        local value = skin()
+        local pad = pxOf(value and value.titlebar_pad)
+        local picture = pathOf(value and value.titlebar_bg)
+        if pad <= 0 and not picture then return orig(opts) end
+        local copy = {}
+        for key, item in pairs(opts) do copy[key] = item end
+        if pad > 0 then copy.width = math.max(1, (opts.width or 0) - pad * 2) end
+        return Wrap:new{ pad = pad, path = picture, orig(copy) }
+    end
+end
+
+local function outerBoxes(node, acc)
+    if type(node) ~= "table" then return end
+    if type(node.box_w) == "number" and type(node.box_h) == "number"
+        and node.box_w >= 48 and node.box_h >= 36 and node.paintTo then
+        acc[#acc + 1] = node
+        return
+    end
+    for _i, child in ipairs(node) do outerBoxes(child, acc) end
+end
+
+local function hook_tabs()
+    local Tabbar = require("ui.themes.widgets.tabbar")
+    if Tabbar._chrome_img then return end
+    Tabbar._chrome_img = true
+    local orig = Tabbar.widget
+    function Tabbar.widget(opts)
+        local widget = orig(opts)
+        local value = skin()
+        if not value or type(opts.tabs) ~= "table" then return widget end
+        local on_img, off_img, bg = pathOf(value.tab_on), pathOf(value.tab_off), pathOf(value.tab_bg)
+        if not on_img and not off_img and not bg then return widget end
+        local mode = value.tab_fit == "fill" and "fill" or "fit"
+        if on_img or off_img or bg then
+            local boxes = {}
+            outerBoxes(widget, boxes)
+            if #boxes == #opts.tabs then
+                for i, box in ipairs(boxes) do
+                    local active = opts.tabs[i] and opts.tabs[i].id == opts.active
+                    local picture = (active and on_img) or off_img
+                    local previous = box.paintTo
+                    box.paintTo = function(self, bb, x, y)
+                        if picture then
+                            paint_fit(bb, picture, x, y, self.box_w, self.box_h, mode)
+                            paint_child(self, bb, x, y)
+                            return
+                        end
+                        if bg then
+                            paint_child(self, bb, x, y)
+                            return
+                        end
+                        previous(self, bb, x, y)
+                    end
+                end
+            end
+        end
+        if bg then
+            local previous = widget.paintTo
+            widget.paintTo = function(self, bb, x, y)
+                local size = self.dimen and self.dimen.w and self.dimen.w > 0 and self.dimen or self:getSize()
+                paint_fit(bb, bg, x, y, size.w, size.h, mode)
+                previous(self, bb, x, y)
+            end
+        end
+        return widget
+    end
+end
+
+local function hook_pager()
+    local Pager = require("ui.themes.widgets.pager")
+    if Pager._chrome then return end
+    Pager._chrome = true
+    local orig = Pager.widget
+    function Pager.widget(opts)
+        local widget = orig(opts)
+        local value = skin()
+        if not value then return widget end
+        local prev, nxt = pathOf(value.pager_prev), pathOf(value.pager_next)
+        if not prev and not nxt then return widget end
+        local row = widget[1]
+        if type(row) ~= "table" then return widget end
+        local Image = require("ui.themes.widgets.image")
+        local function swap(button, picture)
+            local box = picture and button and button[1]
+            if not box or type(box.box_w) ~= "number" then return end
+            local side = math.max(8, math.min(box.box_w, box.box_h))
+            box[1] = Image.widget{ src = picture, width = side, height = side, stretch = false, style = {}, fallback = "" }
+        end
+        swap(row[1], prev)
+        swap(row[#row], nxt)
+        return widget
+    end
+end
+
+local function hook_input()
+    local Input = require("ui.themes.widgets.input")
+    if Input._chrome_bg then return end
+    Input._chrome_bg = true
+    local orig = Input.init
+    function Input:init(...)
+        orig(self, ...)
+        local picture = pathOf(skin() and skin().input_bg)
+        if not picture then return end
+        for _i, frame in ipairs(self.frames or {}) do frame._input_bg = picture end
+    end
+end
+
+local function hook_image()
+    local ThemeImage = require("ui.themes.widgets.image")
+    if ThemeImage._chrome then return end
+    ThemeImage._chrome = true
+    local orig = ThemeImage.widget
+    function ThemeImage.widget(opts)
+        local box = orig(opts)
+        local picture = pathOf(skin() and skin().image_frame)
+        if picture and type(box) == "table" then box._image_frame = picture end
+        return box
+    end
+end
+
+local function hook_progress_dialog()
+    local ProgressDialog = require("ui.themes.widgets.progress_dialog")
+    if ProgressDialog._chrome then return end
+    ProgressDialog._chrome = true
+    local orig = ProgressDialog.init
+    function ProgressDialog:init(...)
+        orig(self, ...)
+        if self.bar then self.bar._yuehua_knob = true end
+    end
+end
+
+local function hook_box()
+    local Box = require("ui.themes.widgets.box")
+    if Box._chrome_hook then return end
+    Box._chrome_hook = true
+    local orig = Box.paintTo
+    function Box:paintTo(bb, x, y)
+        orig(self, bb, x, y)
+        paint_box(self, bb, x, y)
+    end
+end
+
+function M.install()
+    hook_box()
+    hook_dialog()
+    hook_titlebar()
+    hook_tabs()
+    hook_pager()
+    hook_input()
+    hook_image()
+    hook_progress_dialog()
+end
+
+return M

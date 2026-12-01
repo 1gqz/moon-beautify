@@ -1,0 +1,254 @@
+--[[--
+输入法键盘背景 + 按键皮肤/透明度。
+
+两个 hook 点：
+  1) CenterContainer.paintTo（整个键盘绘制）：铺背景图
+  2) 按键内部 FrameContainer.paintTo（key[1]）：皮肤图 / 关白底 / 半透明提亮。
+     必须挂在 FrameContainer 而不是 VirtualKey：点击高亮时 KOReader 用
+     widgetRepaint(self[1]) 只重绘按键自身，绕过 VirtualKey.paintTo。
+键与键之间的分隔由主题底图和键皮负责，不再画系统黑边框。
+候选条是月读 Strip 自己铺的灰底，这里只在它铺底的那一下换成主题底图，
+两端翻页键铺功能键皮。不改候选条的词和点击。
+bb 是 BlitBuffer 的 cdata。paintRect 在元表上，写到 bb 上会直接崩。
+LuaJIT 把 cdata 的 __index 收成了 C 函数，元表也换不了。
+画的时候传一个替身：只拦截 paintRect，其余方法仍打到原来的 bb。
+不碰 widget 树结构：候选词条依赖 kb[1][1][1][1] 固定链、kb.layout 导航。
+
+@module moonbeautify.core.patches.keyboard
+--]]
+
+local Store = require("moonbeautify.core.store")
+
+local M = {}
+
+function M.install()
+    local VK = require("ui/widget/virtualkeyboard")
+    if VK._beautify_ime_bg then return end
+    VK._beautify_ime_bg = true
+
+    local Regions = require("moonbeautify.core.ime_regions")
+    local function imeItem()
+        local item = Store.conf().ime_bg
+        return type(item) == "table" and item or nil
+    end
+    local function hasBg(item)
+        return item and type(item.src) == "string" and item.src ~= ""
+    end
+    local function keyAlpha(item)
+        local a = item and tonumber(item.key_alpha) or 0
+        if a > 100 then a = 100 end
+        if a < 0 then a = 0 end
+        return a
+    end
+
+    local stripHooked = false
+    local function hookStrip()
+        if stripHooked then return end
+        local ok, Strip = pcall(require, "features.ime.strip")
+        if not ok or type(Strip) ~= "table" or type(Strip.paintTo) ~= "function" then return end
+        stripHooked = true
+        -- 候选条贴左边时 dimen.x 是 0。月读用 `not d.x` 判断「还没布局」，
+        -- 0 被当成没布局，◀ ▶ 和候选词的点击全部丢掉。
+        local orig_event = Strip.handleEvent
+        if type(orig_event) == "function" then
+            function Strip:handleEvent(event)
+                local d = self.dimen
+                if not (d and d.x == 0 and self.painted) then
+                    return orig_event(self, event)
+                end
+                d.x = 0.5
+                local ok, ret = pcall(orig_event, self, event)
+                d.x = 0
+                if not ok then error(ret) end
+                return ret
+            end
+        end
+        --- 候选翻页优先用单独选的 nav。没选时，功能键皮旁边如果有 ime_nav.png 就用那张。
+        local function navSkinOf(item, func_skin)
+            local nav = Regions.skin(item, "nav")
+            if nav then return nav.src, nav.focus end
+            if type(func_skin) ~= "table" or type(func_skin.src) ~= "string" then return nil end
+            local alt = func_skin.src:gsub("ime_func%.png$", "ime_nav.png")
+            if alt ~= func_skin.src then
+                local f = io.open(alt, "rb")
+                if f then
+                    f:close()
+                    return alt, func_skin.focus
+                end
+            end
+            return func_skin.src, func_skin.focus
+        end
+        local orig = Strip.paintTo
+        function Strip:paintTo(bb, x, y)
+            local item = imeItem()
+            local skin = Regions.skin(item, "func")
+            local nav_src, nav_focus = navSkinOf(item, skin)
+            local origPaint = type(bb) == "cdata" and bb.paintRect or nil
+            if (not hasBg(item) and not skin and not nav_src) or type(origPaint) ~= "function" then
+                return orig(self, bb, x, y)
+            end
+            local d = self.dimen
+            local Bg = require("moonbeautify.render.bg")
+            local function paintRect(_, px, py, w, h, color, setter)
+                -- 整条底：换成键盘底图。两端 ◀ ▶ 用无爪印的键面，箭头还是原来的字。
+                if d and w == d.w and h == d.h then
+                    if hasBg(item) then
+                        pcall(function()
+                            Bg.layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, px, py)
+                        end)
+                    else
+                        origPaint(bb, px, py, w, h, color, setter)
+                    end
+                    if nav_src then
+                        local cells = self.cells
+                        local nav = cells and { cells[1], cells[#cells] } or {}
+                        for _n, cell in ipairs(nav) do
+                            local r = cell and cell.dimen
+                            if r and r.w and r.w > 0 and r.h and r.h > 0 then
+                                pcall(function()
+                                    Bg.layer(nav_src, r.w, r.h, nil, nil, nav_focus, nil, true):paintTo(bb, r.x, r.y)
+                                end)
+                            end
+                        end
+                    end
+                    return
+                end
+                -- 底部分割线是系统灰边，主题自己负责分隔。
+                if d and h == 1 and w == d.w then return end
+                return origPaint(bb, px, py, w, h, color, setter)
+            end
+            -- 不可翻页的 ◀ ▶ 用系统灰画。灰在淡朱键面上跳，改成墨色。
+            local warm = require("ffi/blitbuffer").ColorRGB32(108, 80, 66, 255)
+            local function grayArrow(color)
+                if type(color) ~= "cdata" or type(color.getColor8) ~= "function" then return false end
+                local ok, c = pcall(function() return color:getColor8() end)
+                local a = ok and c and c.a
+                return a ~= nil and a > 0x80 and a < 0xE0
+            end
+            local proxy = setmetatable({}, {
+                __index = function(_, key)
+                    if key == "paintRect" then return paintRect end
+                    if key == "colorblitFrom" then
+                        return function(_, source, dx, dy, ox, oy, bw, bh, color)
+                            if grayArrow(color) then
+                                local painted = pcall(function()
+                                    bb:colorblitFromRGB32(source, dx, dy, ox, oy, bw, bh, warm)
+                                end)
+                                if painted then return end
+                            end
+                            return bb:colorblitFrom(source, dx, dy, ox, oy, bw, bh, color)
+                        end
+                    end
+                    local v = bb[key]
+                    if type(v) ~= "function" then return v end
+                    return function(_, ...) return v(bb, ...) end
+                end,
+            })
+            return orig(self, proxy, x, y)
+        end
+    end
+
+    local orig_addKeys = VK.addKeys
+    VK.addKeys = function(self, ...)
+        hookStrip()
+        orig_addKeys(self, ...)
+        local item = imeItem()
+        if hasBg(item) or Regions.anySkin(item) then
+            local frame = self[1] and self[1][1]
+            if type(frame) == "table" then frame.bordersize = 0 end
+        end
+        -- 关掉按键点击闪烁：invert() 会画出 focus 高亮（白格子），并在 e-ink 上
+        -- 经 yieldToEPDC 保持那一帧，导致"按完格子发白"。有背景或按键美化时逐个关，
+        -- 不改 KOReader 全局的 flash_keyboard 设置。
+        pcall(function()
+            local item = imeItem()
+            if not (hasBg(item) or Regions.anySkin(item) or keyAlpha(item) > 0) then return end
+            local vg = self[1] and self[1][1] and self[1][1][1] and self[1][1][1][1]
+            if type(vg) ~= "table" then return end
+            for _i, row in ipairs(vg) do
+                if type(row) == "table" then
+                    for _j, key in ipairs(row) do
+                        if type(key) == "table" then key.flash_keyboard = false end
+                    end
+                end
+            end
+        end)
+        pcall(function()
+            local center = self[1] and self[1][1] and self[1][1][1]
+            if not (center and center.paintTo and center.dimen) then return end
+
+            -- 1) 整个键盘绘制时铺背景图
+            if not center._beautify_bg then
+                center._beautify_bg = true
+                local orig_paint = center.paintTo
+                center.paintTo = function(widget, bb, x, y)
+                    local item = imeItem()
+                    local w, h = widget.dimen.w, widget.dimen.h
+                    if hasBg(item) and w and h and w > 0 and h > 0 then
+                        pcall(function()
+                            require("moonbeautify.render.bg").layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, x, y)
+                            local veil = tonumber(item.veil) or 0
+                            if veil > 0 then bb:lightenRect(x, y, w, h, veil / 100) end
+                        end)
+                    end
+                    return orig_paint(widget, bb, x, y)
+                end
+            end
+
+            -- 2) 逐个 hook 按键内部 FrameContainer：按分区铺不同键皮。
+            --    Color 是 cdata：一律用 rawget + type 判断，不用 == / ~=。
+            local vg = center[1]
+            if type(vg) ~= "table" then return end
+            for _i, row in ipairs(vg) do
+                if type(row) == "table" then
+                    for _j, key in ipairs(row) do
+                        local frame = type(key) == "table" and key[1]
+                        if type(frame) == "table" and frame.paintTo and type(rawget(frame, "background")) == "cdata"
+                                and not frame._beautify_keyalpha then
+                            frame._beautify_keyalpha = true
+                            local orig_frame_paint = frame.paintTo
+                            frame.paintTo = function(widget, bb, fx, fy)
+                                local item = imeItem()
+                                local region = Regions.of(key)
+                                local skin = Regions.skin(item, region)
+                                local alpha = keyAlpha(item)
+                                local bg = rawget(widget, "background")
+                                -- FrameContainer 的 dimen 是 paintTo 里才写上的。键盘通常只画一次，
+                                -- 第一次 dimen 还是 nil，键皮被跳过，只剩键盘底图从缝里露出来。
+                                local d = widget.dimen
+                                if not (d and d.w and d.w > 0 and d.h and d.h > 0) then
+                                    d = widget:getSize()
+                                end
+                                if (skin or alpha > 0) and type(bg) == "cdata" and d and d.w > 0 and d.h > 0 then
+                                    if skin then
+                                        pcall(function()
+                                            require("moonbeautify.render.bg").layer(
+                                                skin.src, d.w, d.h, nil, nil, skin.focus, nil, true
+                                            ):paintTo(bb, fx, fy)
+                                        end)
+                                    end
+                                    if alpha > 0 then
+                                        local white = (100 - alpha) / 100 * 0.4
+                                        if white > 0 then
+                                            pcall(function() bb:lightenRect(fx, fy, d.w, d.h, white) end)
+                                        end
+                                    end
+                                    -- 关白底。不画内边框：格子线由主题底图和键皮负责。
+                                    local saved_bg = bg
+                                    widget.background = false
+                                    local ok, err = pcall(orig_frame_paint, widget, bb, fx, fy)
+                                    widget.background = saved_bg
+                                    if not ok then error(err) end
+                                else
+                                    return orig_frame_paint(widget, bb, fx, fy)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+end
+
+return M

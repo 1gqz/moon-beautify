@@ -126,7 +126,15 @@ moon-beautify/
         ├── l10n/                   # 译文：en.lua、zh_TW.lua
         ├── core/                   # 基础设施
         │   ├── store.lua           # 配置存取
-        │   ├── patch.lua           # 运行时补丁（图标 / 背景 / 花边 / 键盘等）
+        │   ├── patch.lua           # 补丁装载：按名单调用各 install()
+        │   └── patches/            # 一个文件换月读的一个模块
+        │       ├── icon.lua        # 图片路径当图标
+        │       ├── tabbar.lua      # 底栏图标与顺序
+        │       ├── home.lua        # 组件背景 / 顶层图 / 内边距
+        │       ├── picker.lua      # 选图器上次目录
+        │       ├── keyboard.lua    # 键盘底图与键皮
+        │       ├── appearance.lua  # 外观组里的「美化」小节
+        │       └── yuehua.lua      # 控件皮肤：读主题包 skin，钩弹窗 / 进度 / 底栏 / 开关 / 滑块 / 勾选
         │   ├── pick.lua            # 图片枚举与「每天一张 / 随机」
         │   ├── moon_check.lua      # 月读依赖门禁（已安装且 ≥ 0.8.0）
         │   └── update.lua          # 自动更新

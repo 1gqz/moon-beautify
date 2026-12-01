@@ -35,7 +35,7 @@ local function tabList(desktop)
     }
 end
 
---- 按 tab_order 排好的格子：配置里有的按配置排，没配的按月读原顺序跟在后面（与 core.patch 一致）
+--- 按 tab_order 排好的格子：配置里有的按配置排，没配的按月读原顺序跟在后面（与 patches/tabbar.lua 一致）
 ---@param tabs table[]
 ---@return table[]
 local function ordered(tabs)

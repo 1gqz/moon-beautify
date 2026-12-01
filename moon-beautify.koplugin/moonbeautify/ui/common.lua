@@ -39,7 +39,7 @@ local function focusText(focus)
     return _("整图")
 end
 
---- 弹路径选择器。「上次目录」的读取与记忆由 core.patch 的 patchPicker 统一处理。
+--- 弹路径选择器。「上次目录」的读取与记忆由 core/patches/picker.lua 统一处理。
 ---@param desktop table|nil
 ---@param current string|nil 当前路径（文件或目录）
 ---@param is_file boolean 选文件 or 选目录
