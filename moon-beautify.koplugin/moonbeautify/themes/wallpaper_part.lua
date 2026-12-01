@@ -29,7 +29,7 @@ local FALLBACK_DEFAULTS = {
     wallpaper_contain = false,
     wallpaper_opacity = 30,
 }
-for _, scope in ipairs({ "home", "library", "store", "insight", "settings", "dialog", "reader" }) do
+for _, scope in ipairs({ "home", "library", "store", "insight", "settings", "dialog", "reader", "subscribe" }) do
     for _, prefix in ipairs({ "wallpaper_", "wallpaper_image_", "wallpaper_contain_", "wallpaper_opacity_" }) do
         FALLBACK_KEYS[#FALLBACK_KEYS + 1] = prefix .. scope
     end

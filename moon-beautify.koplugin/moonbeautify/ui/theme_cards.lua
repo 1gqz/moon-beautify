@@ -21,8 +21,8 @@ local T = require("ffi/util").template
 local Store = require("moonbeautify.core.store")
 local Theme = require("moonbeautify.themes.theme")
 local Common = require("moonbeautify.ui.common")
-local repaint, pickPath, componentList, toast, refreshOverlay =
-    Common.repaint, Common.pickPath, Common.componentList, Common.toast, Common.refreshOverlay
+local repaint, pickPath, toast, refreshOverlay =
+    Common.repaint, Common.pickPath, Common.toast, Common.refreshOverlay
 
 local M = {}
 
@@ -273,69 +273,7 @@ local function partImagesRow(desktop, part, width, typeKey, _is_last)
     return group
 end
 
---- 并排关系去重用的稳定键
-local function relationKey(row)
-    local ids = {}
-    for _i, id in ipairs(type(row) == "table" and row or {}) do
-        if id ~= nil and id ~= "" then ids[#ids + 1] = tostring(id) end
-    end
-    table.sort(ids)
-    return table.concat(ids, "|")
-end
-
---- 从部件槽位还原组件 id（comp_clock → clock）
-local function partCompId(part)
-    return type(part.slot) == "string" and part.slot:match("^comp_(.+)$") or nil
-end
-
---- 并排成员显示名：系统组件用官方名称，合成组件用部件名兜底
-local function relationLabels(parts)
-    local labels = {}
-    for _i, comp in ipairs(componentList()) do
-        labels[comp.id] = comp.label or comp.id
-    end
-    for _i, part in ipairs(parts) do
-        local id = partCompId(part)
-        if id and not labels[id] then labels[id] = _(part.name or part.label or id) end
-    end
-    return labels
-end
-
-local function relationText(row, labels)
-    local names = {}
-    for _i, id in ipairs(row or {}) do
-        names[#names + 1] = labels[tostring(id)] or tostring(id)
-    end
-    return table.concat(names, " + ")
-end
-
---- 并排组合单独成行：图标、编号、成员名，右侧启用/删除
-local function relationRow(desktop, info, width, labels, index, _is_last)
-    local gap = UITheme.px(4)
-    local active = partActive(info.part)
-    local actions = HorizontalGroup:new{ align = "center" }
-    if desktop then
-        actions[#actions + 1] = smallButton(
-            active and "toggle_on" or "toggle_off", true,
-            function() togglePart(desktop, info.part) end)
-        actions[#actions + 1] = HorizontalSpan:new{ width = gap }
-        actions[#actions + 1] = smallButton("delete", true, function()
-            deletePart(desktop, info.part)
-        end)
-    end
-    return Row.widget({
-        width = width,
-        icon = "view_column",
-        title = T(_("并排组合 %1"), tostring(index)),
-        subtitle = relationText(info.row, labels),
-        chevron = false,
-        status = actions,
-        status_on = active,
-    })
-end
-
---- 部件按来源主题分组。
---- 组件页每个主题只保留主题标题：先列有图片的组件，再列并排组合关系。
+--- 部件按来源主题分组。组件页只列带图片的设置，不列并排布局。
 local function appendCardGrid(desktop, parts, typeKey)
     local groups = {}
     for _i, part in ipairs(parts) do
@@ -356,34 +294,17 @@ local function appendCardGrid(desktop, parts, typeKey)
     for _i, name in ipairs(names) do
         local group = groups[name]
         if typeKey == "component" then
-            local images, relations, seen = {}, {}, {}
-            local labels = relationLabels(group)
+            local images = {}
             for _i, part in ipairs(group) do
                 if #collectPartImages(part) > 0 then
                     images[#images + 1] = part
                 end
-                for _i, row in ipairs(type(part.conf) == "table" and type(part.conf.rows) == "table"
-                        and part.conf.rows or {}) do
-                    local key = relationKey(row)
-                    if key ~= "" and not seen[key] then
-                        seen[key] = true
-                        relations[#relations + 1] = { part = part, row = row, text = relationText(row, labels) }
-                    end
-                end
             end
-            table.sort(relations, function(a, b) return a.text < b.text end)
-            local total = #images + #relations
             local rows = {}
             for _i, part in ipairs(images) do
-                local last = _i == total
+                local last = _i == #images
                 rows[#rows + 1] = function(iw)
                     return partImagesRow(desktop, part, iw, typeKey, last)
-                end
-            end
-            for _i, info in ipairs(relations) do
-                local last = (#images + _i) == total
-                rows[#rows + 1] = function(iw)
-                    return relationRow(desktop, info, iw, labels, _i, last)
                 end
             end
             if #rows > 0 then

@@ -21,6 +21,7 @@ local SLOTS = {
     { slot = "frame1",     type = "frame",     label = "相框 1",   prefix = { "frame_" } },
     { slot = "frame2",     type = "frame",     label = "相框 2",   prefix = { "frame2_" } },
     { slot = "ime",        type = "ime",       label = "输入法", exact = { "ime_bg" } },
+    { slot = "skin",       type = "skin",      label = "控件皮肤", exact = { "skin" } },
 }
 M.TYPE_LABEL = {
     icons = "底栏图标",
@@ -34,6 +35,7 @@ M.TYPE_LABEL = {
     font = "界面字体",
     reader = "阅读排版",
     ime = "输入法",
+    skin = "控件皮肤",
     misc = "其他",
 }
 
@@ -49,6 +51,7 @@ M.TYPE_ICON = {
     font = "text_fields",
     reader = "menu_book",
     ime = "keyboard",
+    skin = "crop",
     misc = "more_horiz",
 }
 
@@ -152,9 +155,10 @@ function M.walk(value, fn)
     return value
 end
 
---- 壁纸、锁屏、主题色、首页布局、界面字体、阅读排版存在月读 / KOReader 原生设置里，不在 ext.beautify；
---- 各由一个模块读写（capture/apply/matches/shareable）
-M.NATIVE_TYPES = { "wallpaper", "lockscreen", "chrome", "home", "font", "reader" }
+--- 壁纸、锁屏、主题色、界面字体、阅读排版存在月读 / KOReader 原生设置里，不在 ext.beautify；
+--- 各由一个模块读写（capture/apply/matches/shareable）。
+--- 首页放置表是用户的布局，主题不收、不写。
+M.NATIVE_TYPES = { "wallpaper", "lockscreen", "chrome", "font", "reader" }
 local NATIVE_MOD = {}
 for _, t in ipairs(M.NATIVE_TYPES) do NATIVE_MOD[t] = "moonbeautify.themes." .. t .. "_part" end
 
@@ -172,6 +176,11 @@ for _, key in ipairs(COMP_KEYS) do COMP_KEY_SET[key] = true end
 local function compIdOfSlot(slot)
     if type(slot) ~= "string" then return nil end
     return slot:match("^comp_(.+)$")
+end
+
+--- 月华自己注册的首页组件。别人的组件（时钟、最近在读）设置不进主题。
+local function ownComponent(id)
+    return type(id) == "string" and id:sub(1, #"ext.beautify.") == "ext.beautify."
 end
 
 local function rowHasComp(row, id)
@@ -218,13 +227,6 @@ function M.extract(conf, slot)
                 end
             end
         end
-        if type(conf.rows) == "table" then
-            local rows = {}
-            for _, row in ipairs(conf.rows) do
-                if rowHasComp(row, comp_id) then rows[#rows + 1] = copy(row) end
-            end
-            if #rows > 0 then out.rows = rows end
-        end
         return out
     end
     local spec = bySlot[slot]
@@ -252,13 +254,6 @@ function M.clear(conf, slot)
                 if next(map) == nil then conf[key] = nil end
             end
         end
-        if type(conf.rows) == "table" then
-            local rows = {}
-            for _, row in ipairs(conf.rows) do
-                if not rowHasComp(row, comp_id) then rows[#rows + 1] = row end
-            end
-            conf.rows = #rows > 0 and rows or nil
-        end
         return
     end
     local spec = bySlot[slot]
@@ -280,9 +275,8 @@ function M.merge(conf, partConf, slot)
     for k, v in pairs(partConf) do
         if M.LOCAL_KEYS[k] then
             -- 部件库状态不属于任何部件
-        elseif comp and k == "rows" and type(v) == "table" then
-            conf.rows = type(conf.rows) == "table" and conf.rows or {}
-            for _, row in ipairs(v) do conf.rows[#conf.rows + 1] = copy(row) end
+        elseif comp and k == "rows" then
+            -- 并排是布局，主题部件不写
         elseif comp and COMP_KEY_SET[k] and type(v) == "table" then
             conf[k] = type(conf[k]) == "table" and conf[k] or {}
             for id, item in pairs(v) do conf[k][id] = copy(item) end
@@ -339,26 +333,6 @@ function M.matches(conf, partConf, slot)
                 end
             end
         end
-        if type(partConf.rows) == "table" then
-            local wantRows = {}
-            for _, row in ipairs(partConf.rows) do
-                if rowHasComp(row, id) then
-                    local key = rowKey(row)
-                    if key then wantRows[key] = true end
-                end
-            end
-            local liveRows = {}
-            for _, row in ipairs(type(conf.rows) == "table" and conf.rows or {}) do
-                if rowHasComp(row, id) then
-                    local key = rowKey(row)
-                    if wantRows[key] then liveRows[key] = true end
-                end
-            end
-            local wc, lc = 0, 0
-            for _ in pairs(wantRows) do wc = wc + 1 end
-            for _ in pairs(liveRows) do lc = lc + 1 end
-            if wc ~= lc then return false end
-        end
         return true
     end
     for k, v in pairs(partConf) do
@@ -388,24 +362,14 @@ function M.splitConf(conf)
         end
     end
 
-    -- 组件整体打包：一个组件 = 它的背景 + 花边 + 间距 + 并排关系
+    -- 只收月华自己组件的背景、花边、间距、描边。并排组合和别人的组件不进主题。
     local compIds = {}
     local function mark(id)
-        if type(id) == "string" and id ~= "" then compIds[id] = true end
+        if ownComponent(id) then compIds[id] = true end
     end
     for _, key in ipairs(COMP_KEYS) do
         if type(conf[key]) == "table" then
-            for id in pairs(conf[key]) do
-                -- 背景/花边的 all 已废弃：组件大小不同会变形，不再生成通用部件
-                if id == "all" then
-                    if key == "widget_pad" or key == "widget_border" then mark("all") end
-                else mark(id) end
-            end
-        end
-    end
-    if type(conf.rows) == "table" then
-        for _, row in ipairs(conf.rows) do
-            for _, id in ipairs(row or {}) do mark(id) end
+            for id in pairs(conf[key]) do mark(id) end
         end
     end
     for id in pairs(compIds) do
@@ -424,7 +388,7 @@ function M.union(parts)
     local out = {}
     for _, part in ipairs(parts or {}) do
         -- 壁纸/锁屏属于月读原生配置，不混进 ext.beautify
-        if not NATIVE_MOD[part.type] then
+        if part.type ~= "home" and not NATIVE_MOD[part.type] then
             M.merge(out, part.conf, part.slot)
         end
     end

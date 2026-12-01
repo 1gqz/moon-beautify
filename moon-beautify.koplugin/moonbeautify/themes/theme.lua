@@ -786,12 +786,15 @@ function Theme.apply(name)
         end
     end
     local conf = Store.conf()
+    -- 并排组合是用户布局。主题不带它，整包替换时也不能清掉。
+    local kept_rows = type(conf.rows) == "table" and Parts.copy(conf.rows) or nil
     if next(whole) ~= nil then
         -- 彻底替换：存档里没有的外观键一律清掉，保证应用后与主题原样一致
         for k in pairs(conf) do
             if not LOCAL_KEYS[k] then conf[k] = nil end
         end
         for k, v in pairs(whole) do conf[k] = v end
+        conf.rows = kept_rows
         -- 整包应用后，旧的部件启用记录不再有效（避免部件库和当前配置对不上）
         conf.theme_parts = nil
         conf.part_backups = nil
@@ -875,6 +878,7 @@ function Theme.applyPart(name, slot, enable)
         if p.slot == slot then part = p break end
     end
     if not part then return false, _("部件不存在") end
+    if part.type == "home" then return false, _("首页布局不随主题走") end
     local conf = Store.conf()
     conf.part_backups = type(conf.part_backups) == "table" and conf.part_backups or {}
     conf.theme_parts = type(conf.theme_parts) == "table" and conf.theme_parts or {}

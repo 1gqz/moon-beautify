@@ -300,32 +300,32 @@ T.test("theme: chrome 主题色 apply/capture/shareable", function()
     package.loaded[MOD] = saved
 end)
 
-T.test("theme: home 首页布局 apply/capture/shareable", function()
-    local MOD = "moonbeautify.themes.home_part"
-    local saved = package.loaded[MOD]
-    package.loaded[MOD] = nil
+T.test("theme: 保存不收首页布局，应用也不改用户的放置表和并排", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
     T.native["desktop.pages.home"] = {
         home_widgets = {
             { id = "clock_weather", page = 1, order = 1, height = "default" },
         },
     }
-    local H = require(MOD)
-    T.eq(H.shareable({}), false)
-    T.eq(H.shareable({ home_widgets = {} }), true)
-    local layout = {
-        home_widgets = {
-            { id = "ext.beautify.badge", page = 1, order = 1, height = "default" },
-            { id = "ext.beautify.badge2", page = 1, order = 2, height = "default" },
-        },
+    T.conf.badge_src = T.tmpdir() .. "/b.png"
+    T.write(T.conf.badge_src, "B")
+    T.conf.rows = { { "ext.beautify.badge", "ext.beautify.badge2" } }
+    T.conf.widget_pad = { ["ext.beautify.badge"] = 6, recent_hero = 8 }
+    T.ok(Theme.save("A", META))
+    local saved = T.read(root .. "/A/theme.lua")
+    T.ok(not saved:find("home_widgets", 1, true), "首页放置表不进主题")
+    T.ok(not saved:find("recent_hero", 1, true), "别人的组件设置不进主题")
+    T.ok(saved:find("ext.beautify.badge", 1, true), "月华组件自己的间距要进主题")
+    T.native["desktop.pages.home"].home_widgets = {
+        { id = "hitokoto", page = 1, order = 1, height = "default" },
     }
-    T.ok(H.apply(layout))
-    T.eq(T.native["desktop.pages.home"].home_widgets[1].id, "ext.beautify.badge")
-    T.eq(T.native["desktop.pages.home"].home_widgets[2].id, "ext.beautify.badge2")
-    local snap = H.capture()
-    T.eq(snap.home_widgets[1].id, "ext.beautify.badge")
-    T.eq(H.matches(layout), true)
-    T.eq(H.matches({ home_widgets = { { id = "other", page = 1, order = 1, height = "default" } } }), false)
-    package.loaded[MOD] = saved
+    T.conf.rows = { { "clock", "weather" } }
+    T.ok(Theme.apply("A"))
+    T.eq(T.native["desktop.pages.home"].home_widgets[1].id, "hitokoto")
+    T.eq(T.conf.rows, { { "clock", "weather" } })
+    T.eq(T.conf.widget_pad["ext.beautify.badge"], 6)
+    T.eq(T.conf.widget_pad.recent_hero, nil)
 end)
 
 T.test("theme: 壁纸 capture 要把 defaults 细节写进主题，不能只剩图", function()
@@ -560,7 +560,7 @@ T.test("theme: 保存和应用都记住主题名，供下次保存预填", funct
     T.ok(not T.read(root .. "/A/theme.lua"):find("theme_last_name", 1, true), "本机状态不进主题")
 end)
 
-T.test("preview: 首页按布局把并排吧唧排成一行，锁屏单独成屏", function()
+T.test("preview: 首页只画月华自己的吧唧和相框，锁屏单独成屏", function()
     local plan = require("moonbeautify.ui.theme_preview").layout({
         { slot = "badge1", type = "badge" },
         { slot = "badge2", type = "badge" },
@@ -591,10 +591,8 @@ T.test("preview: 首页按布局把并排吧唧排成一行，锁屏单独成屏
             letter = { src = "a.png" }, space = { src = "b.png" },
         } } } },
     })
-    -- 吧唧先被「吧唧+相框」那组占了，冲突组解散后各画各的；相框单独一块
-    T.eq(plan.home.blocks[1], { kind = "badges", slots = { "badge1" } })
+    T.eq(plan.home.blocks[1], { kind = "badges", slots = { "badge1", "badge2" } })
     T.eq(plan.home.blocks[2], { kind = "frame", slot = "frame1" })
-    T.eq(plan.home.blocks[3], { kind = "badges", slots = { "badge2" } })
     T.eq(plan.home.wallpaper, "wp.png")
     T.eq(plan.home.tabs, { "h.png", "s.png" })
     T.eq(plan.home.keys, { "a.png", "b.png" })
@@ -691,11 +689,11 @@ T.test("theme: 阅读排版保存纸色和边距，开着的书立刻重排", fu
         b_page_margin = 0,
         sync_t_b_page_margins = 0,
     }))
-    T.eq(store.cre_background_color, "#FFFFFF")
+    T.eq(store.cre_background_color, 0xFFFFFF)
     T.eq(store.copt_h_page_margins, { 20, 20 })
     T.eq(store.copt_b_page_margin, 0)
     T.eq(store.copt_sync_t_b_page_margins, 0)
-    T.eq(calls.bg, "#FFFFFF")
+    T.eq(calls.bg, 0xFFFFFF)
     T.eq(calls.h, { 20, 20 })
     T.eq(calls.tb, { 15, 0 })
     T.eq(doc.data.copt_b_page_margin, 0)
@@ -704,8 +702,21 @@ T.test("theme: 阅读排版保存纸色和边距，开着的书立刻重排", fu
         background = "#FFFFFF", h_page_margins = { 20, 20 },
         t_page_margin = 15, b_page_margin = 0, sync_t_b_page_margins = 0,
     }), true)
+    store.cre_background_color = "#F7E6D4"
+    R.repairBackground()
+    T.eq(store.cre_background_color, 0xF7E6D4)
     T.eq(R.apply({ h_page_margins = "nope" }), false)
     package.loaded[MOD] = saved
     package.loaded["apps/reader/readerui"] = nil
     G_reader_settings = nil
+end)
+
+T.test("parts: skin 单独成控件皮肤部件", function()
+    local Parts = require("moonbeautify.themes.parts")
+    local skin_parts = Parts.splitConf({ skin = { roof = "a.png", tab = "roof" } })
+    T.eq(#skin_parts, 1, "skin 不进其他")
+    T.eq(skin_parts[1].slot, "skin")
+    T.eq(skin_parts[1].type, "skin")
+    T.eq(skin_parts[1].conf.skin.roof, "a.png")
+    T.eq(skin_parts[1].conf.skin.tab, "roof")
 end)

@@ -257,7 +257,7 @@ local function mixPageTable(desktop)
             end
             local types = {}
             for _i, key in ipairs({ "icons", "badge", "frame", "component", "wallpaper",
-                                   "lockscreen", "chrome", "font", "home", "ime" }) do
+                                   "lockscreen", "chrome", "font", "ime" }) do
                 types[#types + 1] = { key = key, label = _(Parts.TYPE_LABEL[key] or key),
                                       count = counts[key] or 0 }
             end

@@ -1,4 +1,4 @@
-/* 主题管理：上传 / 列表（带封面预览）/ 下载 / 删除。接口见 moonbeautify.web.remote。 */
+/* 主题管理：上传 / 列表（带封面预览）/ 下载 / 交给市场 / 删除。交给市场由设备拿个人令牌直接上传。 */
 (function () {
     var panel = el('themeup');
     var input = el('upfile');
@@ -110,6 +110,13 @@
         dl.onclick = function () { download(item); };
         actions.appendChild(dl);
 
+        var share = document.createElement('button');
+        share.type = 'button';
+        share.className = 'btn-outline';
+        share.textContent = t('分享');
+        share.onclick = function () { shareTheme(item); };
+        actions.appendChild(share);
+
         var del = document.createElement('button');
         del.type = 'button';
         del.className = 'btn-outline danger-text';
@@ -144,6 +151,26 @@
                 body: JSON.stringify({ name: item.name }),
             }).then(load).catch(function (err) {
                 setState(listState, t('删除失败: %1', err.message || String(err)), 'err');
+            });
+        });
+    }
+
+    function shareTheme(item) {
+        dialog({
+            title: t('交给市场'),
+            msg: t('把「%1」交给 moon-store？审核通过后才会上架，阅读器里的主题不会删。', item.name),
+            ok: t('分享'),
+        }).then(function (yes) {
+            if (!yes) return;
+            setState(listState, t('正在交给市场…'));
+            jfetch('/api/themes/share', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: item.name }),
+            }).then(function () {
+                setState(listState, t('已交给市场，审核通过后才会上架'), 'ok');
+            }).catch(function (err) {
+                setState(listState, t('分享失败: %1', err.message || String(err)), 'err');
             });
         });
     }

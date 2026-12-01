@@ -11,15 +11,6 @@ local Store = require("moonbeautify.core.store")
 
 local M = {}
 
---- 月读首页组件 id → 主题槽位。id 由月读补成 ext.beautify.<短名>。
-local WIDGET_SLOT = {
-    ["ext.beautify.badge"] = "badge1",
-    ["ext.beautify.badge2"] = "badge2",
-    ["ext.beautify.badge3"] = "badge3",
-    ["ext.beautify.badge4"] = "badge4",
-    ["ext.beautify.frame"] = "frame1",
-    ["ext.beautify.frame2"] = "frame2",
-}
 local SLOT_PREFIX = {
     badge1 = "badge_", badge2 = "badge2_", badge3 = "badge3_", badge4 = "badge4_",
     frame1 = "frame_", frame2 = "frame2_",
@@ -39,30 +30,7 @@ local function bySlot(parts)
     return map
 end
 
---- 并排组合：组件 id → 它所在的那一行。一个组件只进先出现的那组，撞车的整组作废，
---- 跟首页 rows.cleanGroups 同一条规则
-local function rowGroups(parts)
-    local groups, used = {}, {}
-    for _i, part in ipairs(parts or {}) do
-        local rows = part.type == "component" and type(part.conf) == "table" and part.conf.rows
-        if type(rows) == "table" then
-            for _j, row in ipairs(rows) do
-                local ok = type(row) == "table" and #row >= 2
-                if ok then
-                    for _k, id in ipairs(row) do
-                        if type(id) ~= "string" or used[id] then ok = false break end
-                    end
-                end
-                if ok then
-                    for _k, id in ipairs(row) do used[id] = true groups[id] = row end
-                end
-            end
-        end
-    end
-    return groups
-end
-
---- 首页上能画出来的一块：并排吧唧，或一张相框
+--- 首页上能画出来的一块：吧唧，或一张相框
 local function blockOf(slots)
     if #slots == 1 and slots[1].kind == "frame" then
         return { kind = "frame", slot = slots[1].slot }
@@ -76,47 +44,8 @@ local function blockOf(slots)
     return { kind = "badges", slots = names }
 end
 
-local function homeBlocks(parts, map)
-    local groups = rowGroups(parts)
-    local home = map.home and map.home.conf
-    local widgets = type(home) == "table" and home.home_widgets or nil
-    local blocks, seen = {}, {}
-    local function take(id)
-        local slot = WIDGET_SLOT[id]
-        local part = slot and map[slot]
-        if not part then return nil end
-        return { slot = slot, kind = part.type }
-    end
-    if type(widgets) == "table" then
-        local list = {}
-        for _i, w in ipairs(widgets) do
-            if type(w) == "table" and (w.page or 1) == 1 and type(w.id) == "string" then
-                list[#list + 1] = w
-            end
-        end
-        table.sort(list, function(a, b) return (a.order or 0) < (b.order or 0) end)
-        for _i, w in ipairs(list) do
-            if not seen[w.id] then
-                local ids = groups[w.id] or { w.id }
-                local slots = {}
-                for _j, id in ipairs(ids) do
-                    seen[id] = true
-                    local slot = take(id)
-                    if slot then slots[#slots + 1] = slot end
-                end
-                local block = blockOf(slots)
-                if block then
-                    blocks[#blocks + 1] = block
-                else
-                    for _k, slot in ipairs(slots) do
-                        local one = blockOf({ slot })
-                        if one then blocks[#blocks + 1] = one end
-                    end
-                end
-            end
-        end
-        return blocks
-    end
+local function homeBlocks(_parts, map)
+    local blocks = {}
     local badges = {}
     for _i, slot in ipairs({ "badge1", "badge2", "badge3", "badge4" }) do
         if map[slot] then badges[#badges + 1] = slot end
@@ -177,6 +106,7 @@ end
 local function scopeLabel(id)
     local labels = {
         library = _("书架"),
+        subscribe = _("订阅"),
         store = _("书城"),
         insight = _("统计"),
         settings = _("设置"),
@@ -189,7 +119,7 @@ end
 local function pagesOf(conf)
     local out = {}
     if type(conf) ~= "table" then return out end
-    for _i, id in ipairs({ "library", "store", "insight", "settings", "dialog", "reader" }) do
+    for _i, id in ipairs({ "library", "subscribe", "store", "insight", "settings", "dialog", "reader" }) do
         local path = nonempty(conf, "wallpaper_image_" .. id)
         if path then
             local contain = conf["wallpaper_contain_" .. id]

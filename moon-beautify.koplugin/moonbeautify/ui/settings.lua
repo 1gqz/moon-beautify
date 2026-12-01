@@ -1,6 +1,6 @@
 --[[--
 月读设置页「外观 → 美化 → 月华美化」入口：本扩展的全部配置项集中在这一页。
-「美化」小节由 core.patch 在打开外观组时拆出，不改月读源码。
+「美化」小节由 core/patches/appearance.lua 在打开外观组时拆出，不改月读源码。
 
 @module moonbeautify.ui.settings
 --]]
@@ -15,6 +15,7 @@ local TabPage = require("moonbeautify.ui.tab_page")
 local DecorPage = require("moonbeautify.ui.decor_page")
 local RowsPage = require("moonbeautify.ui.rows_page")
 local ThemePage = require("moonbeautify.ui.theme_page")
+local SkinPage = require("moonbeautify.ui.skin_page")
 
 local Settings = {}
 
@@ -81,6 +82,7 @@ function Settings.entries(desktop)
                     row_count > 0 and T(_("已有 %1 组"), row_count) or _("两个组件挤同一行"),
                     function() RowsPage.page(desktop) end),
             } },
+            { title = _("控件"), rows = SkinPage.rows(desktop) },
             { title = _("壁纸"), rows = {
                 nav("wallpaper", _("界面壁纸"),
                     wp_on and _("开 · 月读外观设置") or _("关 · 月读外观设置"),

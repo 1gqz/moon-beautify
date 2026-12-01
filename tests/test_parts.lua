@@ -21,30 +21,44 @@ local function sample()
     return {
         badge_src = "/img/b1.png",
         badge2_src = "/img/b2.png",
-        widget_bg = { clock = { src = "/img/c.png" }, weather = { src = "/img/w.png" } },
-        widget_pad = { clock = 4, weather = 8 },
-        rows = { { "clock", "weather" }, { "todo", "calendar" } },
+        widget_bg = {
+            ["ext.beautify.badge"] = { src = "/img/c.png" },
+            clock = { src = "/img/w.png" },
+        },
+        widget_pad = { ["ext.beautify.badge"] = 4, clock = 8 },
+        rows = { { "ext.beautify.badge", "ext.beautify.badge2" }, { "todo", "calendar" } },
     }
 end
 
-T.test("parts: 合并一个组件不清掉其他组件的分片和并排", function()
+T.test("parts: 合并一个组件不清掉其他组件的分片，也不动并排", function()
     local conf = sample()
-    Parts.merge(conf, { widget_bg = { clock = { src = "/new/c.png" } } }, "comp_clock")
-    T.eq(conf.widget_bg.weather, { src = "/img/w.png" })
-    T.eq(conf.widget_bg.clock, { src = "/new/c.png" })
-    T.eq(conf.widget_pad, { weather = 8 })
-    T.eq(norm(conf).rows, { { "todo", "calendar" } })
+    Parts.merge(conf, {
+        widget_bg = { ["ext.beautify.badge"] = { src = "/new/c.png" } },
+        rows = { { "ext.beautify.badge", "ext.beautify.frame" } },
+    }, "comp_ext.beautify.badge")
+    T.eq(conf.widget_bg.clock, { src = "/img/w.png" })
+    T.eq(conf.widget_bg["ext.beautify.badge"], { src = "/new/c.png" })
+    T.eq(conf.widget_pad.clock, 8)
+    T.eq(norm(conf).rows, norm(sample()).rows)
 end)
 
-T.test("parts: 组件部件取出再合并回去配置不变", function()
-    local conf = sample()
-    local part = Parts.extract(conf, "comp_clock")
-    Parts.merge(conf, part, "comp_clock")
-    T.eq(norm(conf), norm(sample()))
+T.test("parts: 组件部件只取出设置，不带并排", function()
+    local part = Parts.extract(sample(), "comp_ext.beautify.badge")
+    T.eq(part.widget_bg, { ["ext.beautify.badge"] = { src = "/img/c.png" } })
+    T.eq(part.widget_pad, { ["ext.beautify.badge"] = 4 })
+    T.eq(part.rows, nil)
 end)
 
-T.test("parts: 拆成部件再整包合并等于原配置", function()
-    T.eq(norm(Parts.union(Parts.splitConf(sample()))), norm(sample()))
+T.test("parts: 主题只收月华自己组件的设置，布局和别人的组件留下", function()
+    local packed = Parts.union(Parts.splitConf(sample()))
+    T.eq(packed.badge_src, "/img/b1.png")
+    T.eq(packed.widget_bg, { ["ext.beautify.badge"] = { src = "/img/c.png" } })
+    T.eq(packed.widget_pad, { ["ext.beautify.badge"] = 4 })
+    T.eq(packed.rows, nil)
+    local slots = {}
+    for _i, part in ipairs(Parts.splitConf(sample())) do slots[part.slot] = true end
+    T.eq(slots["comp_clock"], nil)
+    T.eq(slots.home, nil)
 end)
 
 T.test("parts: 启用部件后用备份停用能还原", function()
