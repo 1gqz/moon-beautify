@@ -5,7 +5,6 @@
   POST upload?name=<文件名>     原始 zip 体：导入为月华美化主题
   POST remove {name}           删除主题（应用中 / 被引用时拒绝）
   POST export {name}           打包到临时文件，随后 GET file 下载
-  POST share {name}            设备用个人令牌把主题 zip 直接交给市场。没令牌就拒绝
   GET  file                    下载上一次 export 的 zip
   POST preview {name}          签发封面 token，随后 GET cover_<token> 取图
 
@@ -126,38 +125,6 @@ function POST.export(b, cb)
     pending.path = path_or_err
     pending.filename = (Theme.sanitize(name) or "theme") .. ".zip"
     cb(200, { ok = true })
-end
-
---- 设备上的个人令牌直接上传。没令牌、或这版月读还没有这个接口，就拒绝。
-function POST.share(b, cb)
-    local name = type(b.name) == "string" and b.name or ""
-    if name == "" then
-        return cb(400, { error = _("缺少主题名") })
-    end
-    local dir = Theme.dir(name)
-    if not dir or lfs.attributes(dir .. "/theme.lua", "mode") ~= "file" then
-        return cb(404, { error = _("找不到这个主题") })
-    end
-    local ok, Relay = pcall(require, "features.marketplace.relay")
-    if not ok or type(Relay) ~= "table" or type(Relay.shareTheme) ~= "function" then
-        return cb(409, { error = _("先在应用市场登录，并连上一次这台月读") })
-    end
-    local text = {
-        login = _("先在应用市场登录，并连上一次这台月读"),
-        busy = _("上一次分享还没完成"),
-        export = _("导出失败"),
-        network = _("月读连不上应用市场"),
-        upload = _("交给市场失败"),
-        no_beautify = _("交给市场失败"),
-    }
-    Relay.shareTheme(name, function(err)
-        if not err then return cb(200, { ok = true }) end
-        if err == "missing" or err == "uid" then
-            return cb(404, { error = _("找不到这个主题") })
-        end
-        if text[err] then return cb(409, { error = text[err] }) end
-        cb(422, { error = tostring(err) })
-    end)
 end
 
 --- 签发封面 token；前端再 GET cover_<token> 取图（路径里不能带中文主题名）。

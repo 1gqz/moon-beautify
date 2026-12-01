@@ -110,10 +110,6 @@ return {
     ["没有封面"] = "No cover",
     ["主题正在使用，请先换一套再删"] = "Theme is in use; switch to another before deleting",
     ["找不到这个主题"] = "Theme not found",
-    ["先在应用市场登录，并连上一次这台月读"] = "Sign in at the store and link this device once",
-    ["上一次分享还没完成"] = "The previous share is still in progress",
-    ["月读连不上应用市场"] = "The device could not reach the store",
-    ["交给市场失败"] = "Could not send it to the store",
     ["导出失败"] = "Export failed",
     ["接口不存在"] = "API not found",
 
