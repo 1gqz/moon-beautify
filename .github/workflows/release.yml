@@ -1,0 +1,78 @@
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: AnkioTomas/moon
+          path: moon
+          sparse-checkout: book.koplugin
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y luajit zip unzip
+          find moon-beautify.koplugin -name '*.lua' -print0 | xargs -0 luajit -bl >/dev/null
+          MOON_SRC="$GITHUB_WORKSPACE/moon/book.koplugin" luajit tests/run.lua
+
+      - name: Package
+        run: tools/package.sh "${GITHUB_REF_NAME}" "dist/moon-beautify-${GITHUB_REF_NAME#v}.zip"
+
+      - name: Release notes
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          PREV="$(git tag --list 'v*' --sort=-version:refname | grep -Fxv "$TAG" | head -n 1 || true)"
+          if [ -n "$PREV" ]; then
+              RANGE="${PREV}..${TAG}"
+          else
+              RANGE="${TAG}"
+          fi
+          {
+            echo "## 月华美化 ${TAG}"
+            echo
+            echo "安装：解压 \`moon-beautify-${VERSION}.zip\`，把 \`moon-beautify.koplugin\` 放进 KOReader 插件目录（与 \`book.koplugin\` 同级），重启月读后在「拓展」里启用。"
+            echo
+            echo "### 更新内容"
+            echo
+            if [ -n "$PREV" ]; then
+                git log --no-merges --pretty=format:'- %s' "$RANGE"
+            else
+                echo "首个发布版本。"
+            fi
+            echo
+            if [ -n "$PREV" ]; then
+                echo
+                echo "### 完整对比"
+                echo
+                echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREV}...${TAG}"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          gh release create "$TAG" \
+            "dist/moon-beautify-${VERSION}.zip" \
+            --title "月华美化 ${TAG}" \
+            --notes-file "$RUNNER_TEMP/notes.md"
