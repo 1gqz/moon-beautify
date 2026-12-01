@@ -18,8 +18,89 @@ LuaJIT 把 cdata 的 __index 收成了 C 函数，元表也换不了。
 --]]
 
 local Store = require("moonbeautify.core.store")
+local Blitbuffer = require("ffi/blitbuffer")
+local RenderImage = require("ui/renderimage")
 
 local M = {}
+local mascot_cache = {}
+
+local function align(bb, src)
+    if bb.getInverse and src.getInverse and src.setInverse and src.invertRect
+        and bb:getInverse() ~= src:getInverse() then
+        src:invertRect(0, 0, src:getWidth(), src:getHeight())
+        src:setInverse(bb:getInverse())
+    end
+end
+
+--- 吉祥物按目标尺寸出一张，结果按路径和尺寸缓存。
+local function mascotAt(path, w, h, mirror)
+    local key = path .. "\0" .. w .. "x" .. h .. (mirror and "\0m" or "")
+    local hit = mascot_cache[key]
+    if hit ~= nil then return hit or nil end
+    local ok, src = pcall(function()
+        return RenderImage:renderImageFile(path, false)
+    end)
+    if not ok or not src then
+        mascot_cache[key] = false
+        return nil
+    end
+    local bb = src
+    if src:getWidth() ~= w or src:getHeight() ~= h then
+        bb = src:scale(w, h)
+        if bb ~= src then src:free() end
+    end
+    if mirror then
+        local flipped = Blitbuffer.new(w, h, bb:getType())
+        flipped:blitFrom(bb, 0, 0, 0, 0, w, h)
+        for x = 0, w - 1 do
+            flipped:blitFrom(bb, w - 1 - x, 0, x, 0, 1, h)
+        end
+        bb:free()
+        bb = flipped
+    end
+    mascot_cache[key] = bb
+    return bb
+end
+
+--- 候选条没词时，中间空档放吉祥物。有候选词就让位，不压字。
+local function paintInSlack(bb, strip, path)
+    local cells = strip.cells
+    if type(cells) ~= "table" then return end
+    for _i, cell in ipairs(cells) do
+        if cell.word then return end
+    end
+    local x0, x1, sy, sh
+    for _i, cell in ipairs(cells) do
+        if cell.tw or cell.word then
+            if x0 then break end
+        else
+            local r = cell.dimen
+            if r and r.w and r.w > 0 and r.h and r.h > 0 then
+                if not x0 then
+                    x0, sy, sh = r.x, r.y, r.h
+                end
+                x1 = r.x + r.w
+            end
+        end
+    end
+    if not x0 or not x1 or x1 - x0 < sh * 2 then return end
+    local nw, nh = require("moonbeautify.render.bg").nativeSize(path)
+    if not nw or not nh or nh < 1 then return end
+    local span = x1 - x0
+    local ph = math.max(8, math.floor(sh * 0.92))
+    local pw = math.floor(ph * nw / nh)
+    local cap = span - 16
+    if pw > cap then
+        pw = math.max(8, cap)
+        ph = math.max(8, math.floor(pw * nh / nw))
+    end
+    local sprite = mascotAt(path, pw, ph, false)
+    if not sprite then return end
+    align(bb, sprite)
+    local ix = x0 + math.floor((span - pw) / 2)
+    local iy = sy + math.floor((sh - ph) / 2)
+    bb:alphablitFrom(sprite, ix, iy, 0, 0, pw, ph)
+end
 
 function M.install()
     local VK = require("ui/widget/virtualkeyboard")
@@ -144,9 +225,18 @@ function M.install()
                     return function(_, ...) return v(bb, ...) end
                 end,
             })
-            return orig(self, proxy, x, y)
+            orig(self, proxy, x, y)
+            local mascot = item and item.mascot
+            if type(mascot) == "string" and mascot ~= "" then
+                pcall(paintInSlack, bb, self, mascot)
+            end
         end
     end
+
+    -- 不在 VirtualKeyboard:paintTo 里另铺一张底图。
+    -- 这个函数拿到的是窗口坐标 (0,0)，dimen 在键盘落到屏幕底之前也停在原点。
+    -- 按这俩坐标铺，底图会盖住上半个弹窗，只剩按钮一条缝。
+    -- 底图由下面的键盘内容区在自己的绘制坐标上铺。
 
     local orig_addKeys = VK.addKeys
     VK.addKeys = function(self, ...)
@@ -184,7 +274,9 @@ function M.install()
                 center.paintTo = function(widget, bb, x, y)
                     local item = imeItem()
                     local w, h = widget.dimen.w, widget.dimen.h
-                    if hasBg(item) and w and h and w > 0 and h > 0 then
+                    local screen_h = bb:getHeight()
+                    -- 只在键盘已经贴到底边时铺。y 还在屏幕上半，说明这次绘制坐标是窗口原点，铺上去会盖住弹窗。
+                    if hasBg(item) and w and h and w > 0 and h > 0 and screen_h > 0 and y >= screen_h - h - 32 then
                         pcall(function()
                             require("moonbeautify.render.bg").layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, x, y)
                             local veil = tonumber(item.veil) or 0
