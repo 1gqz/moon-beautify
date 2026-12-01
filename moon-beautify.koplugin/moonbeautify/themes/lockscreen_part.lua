@@ -20,7 +20,7 @@ local FALLBACK_KEYS = {
     "lock_screen_day", "lock_screen_transparent", "lock_screen_quote_index",
     "lock_screen_custom_image", "lock_screen_folder", "lock_screen_split",
     "lock_screen_typo_style", "lock_screen_typo_font", "lock_screen_typo_font_name",
-    "lock_screen_panel",
+    "lock_screen_panel", "lock_screen_card_opacity",
 }
 
 local FALLBACK_DEFAULTS = {
