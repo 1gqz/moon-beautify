@@ -26,7 +26,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y luajit zip unzip
-          find moon-beautify.koplugin -name '*.lua' -print0 | xargs -0 luajit -bl >/dev/null
+          find moon-beautify.koplugin -name '*.lua' -print0 | xargs -0 -n1 -I{} luajit -b {} /dev/null
           MOON_SRC="$GITHUB_WORKSPACE/moon/book.koplugin" luajit tests/run.lua
 
       - name: Package
