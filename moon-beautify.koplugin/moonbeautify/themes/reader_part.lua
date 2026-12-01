@@ -1,5 +1,6 @@
 --- 阅读排版部件：纸色和页边距。
---- 纸色是 KOReader 的 cre_background_color（全局）。
+--- 纸色是 KOReader 的 cre_background_color（全局，整数 0xRRGGBB）。
+--- 主题里仍写 "#RRGGBB"；写进设置和交给引擎之前必须转成整数，字符串会让开书在 setBackgroundColor 里直接崩。
 --- 边距是排版文档的 h_page_margins / t_page_margin / b_page_margin / sync_t_b_page_margins。
 --- 开着书时以这本书的 configurable 为准，否则用 G_reader_settings 里的 copt_* 默认值。
 --- 应用时写入全局默认；当前这本书同时改 configurable、重排，并写入它的 doc_settings。
@@ -44,10 +45,32 @@ local function syncValue(v)
     return n ~= 0 and 1 or 0
 end
 
+--- 主题用 "#RRGGBB"。引擎和 cre_background_color 只收 0xRRGGBB 整数。
+local function colorNumber(v)
+    if type(v) == "number" then
+        if v < 0 then return nil end
+        return math.floor(v) % 0x1000000
+    end
+    if type(v) ~= "string" then return nil end
+    local hex = v:match("^#(%x%x%x%x%x%x)$") or v:match("^0x(%x%x%x%x%x%x)$")
+    if not hex then
+        local short = v:match("^#(%x%x%x)$")
+        if short then
+            hex = short:sub(1, 1):rep(2) .. short:sub(2, 2):rep(2) .. short:sub(3, 3):rep(2)
+        end
+    end
+    if not hex then return nil end
+    return tonumber(hex, 16)
+end
+
+local function colorString(v)
+    local n = colorNumber(v)
+    if n == nil then return nil end
+    return string.format("#%06X", n)
+end
+
 local function backgroundValue(v)
-    if type(v) == "string" and v ~= "" then return v end
-    if type(v) == "number" then return v end
-    return nil
+    return colorString(v)
 end
 
 local function pack(h, t, b, sync, bg)
@@ -109,7 +132,9 @@ local function writeSettings(s, part, with_bg)
     if part.sync_t_b_page_margins ~= nil then
         s:saveSetting("copt_sync_t_b_page_margins", part.sync_t_b_page_margins)
     end
-    if with_bg and part.background ~= nil then s:saveSetting("cre_background_color", part.background) end
+    if with_bg and part.background ~= nil then
+        s:saveSetting("cre_background_color", colorNumber(part.background))
+    end
 end
 
 --- 先把同步开关放到目标值，再改边距。同步开着时上下边距处理器会把另一边抄过去。
@@ -122,7 +147,7 @@ local function writeLive(ui, part)
         if part.sync_t_b_page_margins ~= nil then c.sync_t_b_page_margins = part.sync_t_b_page_margins end
     end
     if part.background ~= nil and ui.document and ui.document.setBackgroundColor then
-        ui.document:setBackgroundColor(part.background)
+        ui.document:setBackgroundColor(colorNumber(part.background))
     end
     local typeset = ui.typeset
     if type(typeset) == "table" then
@@ -149,6 +174,21 @@ local function writeLive(ui, part)
             background = part.background,
         }, false)
     end
+end
+
+--- 已写成 "#RRGGBB" 的全局纸色改回整数。开书在插件回调之前就读这个值，字符串会直接退出阅读器。
+function M.repairBackground()
+    local s = settings()
+    if not s or not s.readSetting or not s.saveSetting then return end
+    local raw = s:readSetting("cre_background_color")
+    if type(raw) ~= "string" then return end
+    local n = colorNumber(raw)
+    if n == nil then
+        if s.delSetting then s:delSetting("cre_background_color") end
+    else
+        s:saveSetting("cre_background_color", n)
+    end
+    if s.flush then s:flush() end
 end
 
 function M.apply(partConf)

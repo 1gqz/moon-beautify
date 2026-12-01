@@ -15,6 +15,7 @@ if not problem then
     -- 插件一加载就挂远程管理「主题管理」：不能等 moon_source 被 dofile
     -- （打开远程管理页不会触发扩展扫描，否则首页永远看不到入口）
     pcall(function() require("moonbeautify.web").install() end)
+    require("moonbeautify.themes.reader_part").repairBackground()
     return WidgetContainer:new{ name = "moonbeautify" }
 end
 
