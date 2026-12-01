@@ -1,20 +1,23 @@
 --[[--
 控件皮肤。月华是美化组件，皮肤是主题包里的一项配置，宫墙只是其中一套。
 
-ext.beautify.skin 有内容才画。颜色、圆角、屋檐图、进度头都从这张表读，
+ext.beautify.skin 有内容才画。颜色、圆角、屋檐图都从这张表读，
 路径是主题 assets 换好的绝对路径或 ./ 相对路径，不读插件自带 assets。
 没配的键沿用用户当前的界面风格。ui_theme 本身不改。
 
   page/ink/accent/muted/faint/disabled/gold/cream/track/border/dialog/card/selected
   radius / dialog_radius / progress_height / tile / mark
   roof         弹窗屋檐图
+  roof_pad     顶部让位：内容从顶上再让出的物理像素，0 不让
+  roof_overlap 顶部压进面板的百分比，没写按 22
+  tab_halo     底栏选中圆章后面的亮色，没写不画
+  card_line    true 时小卡片描一圈 accent、内圈 gold
   btn_primary  主按钮牌匾
   btn_normal   次按钮牌匾
   tab_roof     底栏一整条屋檐，铺在底栏顶上
   tab_selected 底栏选中格的角花框。中心是平的，图标和文字画在上面
-  knob         进度条尽头的图。只盖在高度够大的条上，列表细条不盖
   switch  true 时行尾画胶囊开关
-  input   true 时输入框改成胶囊描边
+  input   皮肤写了 cream / gold 时，输入框用米色底和金边，不再是白底黑边
   tab     "roof" 底栏一条屋檐加选中格角花框；"fill" 选中格铺 accent
   title   "ink" 时标题用 ink，不跟彩色主题色
   slider  true 时滑块拇指改成实心圆
@@ -51,6 +54,46 @@ end
 local function flag(key)
     local value = skin()
     return value ~= nil and value[key] == true
+end
+
+local face
+
+--- 皮肤里的颜色优先。没写就用当前界面风格的同名色，不另塞一套。
+---@param ... string
+---@return number|nil
+local function color_of(...)
+    for i = 1, select("#", ...) do
+        local n = num(select(i, ...))
+        if n then return n end
+    end
+    local tokens = face()
+    local colors = tokens and tokens.color
+    if not colors then return nil end
+    for i = 1, select("#", ...) do
+        local n = colors[select(i, ...)]
+        if n ~= nil then return n end
+    end
+end
+
+--- 屋檐压进面板的像素。百分比没写按 22，显式 0 就是不压。
+---@param height number
+---@return number
+local function roof_tuck(height)
+    local value = skin()
+    local pct = value and tonumber(value.roof_overlap)
+    if not pct or pct ~= pct or pct < 0 then pct = 22 end
+    if pct > 90 then pct = 90 end
+    return math.floor(height * pct / 100)
+end
+
+--- 正数物理像素，没写或非法当 0。
+---@param key string
+---@return number
+local function px(key)
+    local value = skin()
+    local n = value and tonumber(value[key]) or 0
+    if not n or n ~= n or n <= 0 then return 0 end
+    return math.floor(n)
 end
 
 local function clone(value)
@@ -96,7 +139,6 @@ local function apply_skin(base, value)
         put("progress", "fill", accent)
         put("progress", "border_color", accent)
     end
-    if num("progress_fill") then put("progress", "fill", num("progress_fill")) end
     if num("cream") then tokens.button.normal.bg = num("cream") end
     if num("ink") then tokens.button.normal.ink = num("ink") end
     if num("border") then
@@ -107,7 +149,7 @@ local function apply_skin(base, value)
     if num("muted") then tokens.button.ghost.ink = num("muted") end
     put("dialog", "bg", num("dialog"))
     put("card", "bg", num("card"))
-    put("progress", "track", num("progress_track") or num("track"))
+    put("progress", "track", num("track"))
     put("selected", "bg", num("selected"))
     if num("ink") then put("selected", "ink", num("ink")) end
     if value.mark ~= nil then tokens.selected.mark = value.mark end
@@ -118,7 +160,7 @@ local function apply_skin(base, value)
     return tokens
 end
 
-local function face()
+function face()
     local value = skin()
     if not value then return nil end
     local id = Theme.id()
@@ -133,8 +175,8 @@ local function face()
 end
 
 local function hook_theme()
-    if Theme._palace_skin then return end
-    Theme._palace_skin = true
+    if Theme._skin_hook then return end
+    Theme._skin_hook = true
     orig_current = Theme.current
     local seen_slider
     local seen_button
@@ -163,11 +205,14 @@ local function align(bb, src)
     end
 end
 
-local function blit(bb, src, dx, dy)
+local function blit(bb, src, dx, dy, sx, sy, sw, sh)
     align(bb, src)
-    local w, h = src:getWidth(), src:getHeight()
-    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, 0, 0, w, h) end)
-    if not ok then pcall(function() bb:blitFrom(src, dx, dy, 0, 0, w, h) end) end
+    sx = sx or 0
+    sy = sy or 0
+    sw = sw or (src:getWidth() - sx)
+    sh = sh or (src:getHeight() - sy)
+    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
+    if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 
 local function load_image(path)
@@ -180,6 +225,7 @@ end
 
 local images = {}
 local roof_cache = {}
+local finial_cache = {}
 
 local function image(path)
     if type(path) ~= "string" or path == "" then return nil end
@@ -195,38 +241,58 @@ local function roof_image()
     return value and image(value.roof) or nil
 end
 
---- 屋檐按面板宽度等比铺。卷边画在图的两端，贴着框角。再加宽会把卷边甩出框外。
+--- 底梁对齐框宽，卷边伸到框外，把左右角盖住。
+--- 只量最下面的实心梁，翘起的檐尖不参与，否则尖贴在框角上，角还是露着。
+local function finial_span(src, path)
+    local hit = finial_cache[path]
+    if hit then return hit[1], hit[2] end
+    local w, h = src:getWidth(), src:getHeight()
+    local min_l, max_r, n = w, -1, 0
+    local y0 = math.floor(h * 0.80)
+    for y = y0, h - 1 do
+        local left, right
+        for x = 0, w - 1 do
+            local px = src:getPixel(x, y)
+            if px.alpha == nil or px.alpha > 20 then left = x break end
+        end
+        if left then
+            for x = w - 1, left, -1 do
+                local px = src:getPixel(x, y)
+                if px.alpha == nil or px.alpha > 20 then right = x break end
+            end
+            if left >= 8 and (w - 1 - right) >= 8 and (right - left) > w * 0.5 then
+                if left < min_l then min_l = left end
+                if right > max_r then max_r = right end
+                n = n + 1
+            end
+        end
+    end
+    if n < 3 then min_l, max_r = 0, w - 1 end
+    finial_cache[path] = { min_l, max_r }
+    return min_l, max_r
+end
+
+--- 按卷边跨度放大到面板宽。返回图和相对面板左边的偏移（负值是檐口伸出框外）。
 local function roof_for(width)
     local src = roof_image()
     local path = skin() and skin().roof or ""
     if not src or width < 80 then return nil end
     local sw, sh = src:getWidth(), src:getHeight()
-    local dw = width
+    local ok, left, right = pcall(finial_span, src, path)
+    if not ok then left, right = 0, sw - 1 end
+    local span = math.max(1, right - left + 1)
+    local dw = math.floor(sw * width / span)
     local dh = math.max(8, math.floor(sh * dw / sw))
+    local dx = -math.floor(left * dw / sw)
     local key = path .. "\0" .. dw
     local hit = roof_cache[key]
-    if hit then return hit end
+    if hit then return hit[1], hit[2] end
     local scaled = src:scale(dw, dh)
-    roof_cache[key] = scaled
-    return scaled
+    roof_cache[key] = { scaled, dx }
+    return scaled, dx
 end
 
-local knob_cache = {}
-
-local function knob_for(size)
-    local path = skin() and skin().knob
-    local src = image(path)
-    if not src or size < 8 then return nil end
-    local key = path .. "\0" .. size
-    local hit = knob_cache[key]
-    if hit then return hit end
-    local scaled = src:scale(size, size)
-    knob_cache[key] = scaled
-    return scaled
-end
-
---- 牌匾裁切再拼。四角（云纹和圆角）按短边等比贴，不拉扁。
---- 直边和中间只取源图正中两像素：花纹不在这块里，拉开也只是纯色。
+--- 牌匾裁切再拼。四角按短边等比贴，直边和中间只取源图正中两像素。
 local frame_cache = {}
 
 local function frame_for(path, width, height)
@@ -309,8 +375,8 @@ local function hook_dialog()
             end
         end
         local tokens = face()
-        -- 统计卡、小卡：稿子是朱红外框、金内线。整屏设置页用的也是 card，按尺寸跳过。
-        if tokens and self.style == tokens.card then
+        -- 小卡片描边是皮肤开关。整屏设置页用的也是 card，按尺寸跳过。
+        if flag("card_line") and tokens and self.style == tokens.card then
             local cw, ch = self.box_w, self.box_h
             local screen_w = require("device").screen:getWidth()
             if type(cw) == "number" and type(ch) == "number"
@@ -347,14 +413,21 @@ local function hook_dialog()
                     1, Theme.color(gold), inner, true)
             end)
         end
-        local roof = roof_for(w)
+        local roof, dx = roof_for(w)
         if not roof then return end
-        local rh, rw = roof:getHeight(), roof:getWidth()
-        -- 梁的下沿压住面板顶边，熊猫留在框外。贴顶输入框会把面板下移这段高度。
-        local overlap = math.max(8, math.floor(rh * 0.22))
+        local rh = roof:getHeight()
+        local overlap = roof_tuck(rh)
+        -- 下沿钉在面板顶上。高弹窗顶上没地方时裁掉图的上沿，不能整张往下挪，
+        -- 否则卷边会滑到框的两侧，角就露出来。
         local ry = y - rh + overlap
-        if ry < 0 then ry = 0 end
-        pcall(blit, bb, roof, x + math.floor((w - rw) / 2), ry)
+        local sy = 0
+        if ry < 0 then
+            sy = -ry
+            ry = 0
+        end
+        if sy < rh then
+            pcall(blit, bb, roof, x + dx, ry, 0, sy, roof:getWidth(), rh - sy)
+        end
     end
     -- 搜索框贴着屏幕顶。屋檐画在面板上面，不把面板往下让，熊猫就被切掉。
     local Modal = require("ui.themes.widgets.modal")
@@ -372,30 +445,7 @@ local function hook_dialog()
         local fitted = roof_for(width)
         if not fitted then return end
         local rh = fitted:getHeight()
-        self.panel_y = (self.panel_y or 0) + rh - math.max(8, math.floor(rh * 0.22))
-    end
-end
-
-local function hook_progress()
-    local Progress = require("ui.themes.widgets.progress")
-    if Progress._yuehua then return end
-    Progress._yuehua = true
-    local orig = Progress.paintTo
-    Progress.paintTo = function(self, bb, x, y)
-        orig(self, bb, x, y)
-        if not skin() or type(skin().knob) ~= "string" then return end
-        local w, h = self.dimen.w, self.dimen.h
-        -- 稿子里熊猫只在单独的大进度条上。列表和在读卡是细条，高度就这一个，盖上去就不像稿子。
-        -- 进度弹窗的条是细的，但那就是用户要换的点位，单独放行。
-        if not self._yuehua_knob and (w < 160 or h < 40) then return end
-        local size = h >= 40 and math.floor(h * 1.8) or math.max(22, math.floor(h * 2.4))
-        local knob = knob_for(size)
-        if not knob then return end
-        local fill = math.floor(w * (self.percent or 0) / 100)
-        local left = math.floor(size / 2)
-        local cx = x + math.max(left, math.min(w - left, fill))
-        local cy = y + math.floor(h / 2)
-        pcall(blit, bb, knob, cx - left, cy - left)
+        self.panel_y = (self.panel_y or 0) + rh - roof_tuck(rh)
     end
 end
 
@@ -583,32 +633,60 @@ local function hook_tabs()
                     return name
                 end
             end
-            local function medallion(path)
-                -- 四周留一圈，选中格才能垫出比按钮更大的圆盘。
-                local halo = math.max(8, math.floor(box_w * 0.07))
+            local function medallion(path, active)
+                -- 选中时按钮收一圈，露出后面的金边。未选中铺满。
+                local halo = active and math.max(8, math.floor(box_w * 0.06)) or 0
                 local inner = math.max(1, box_w - halo * 2)
-                return CenterContainer:new{
+                local holder = CenterContainer:new{
                     dimen = Geom:new{ w = box_w, h = box_h },
                     Image.widget{
                         src = path, width = inner, height = inner,
                         stretch = false, style = {}, fallback = "",
                     },
                 }
+                if not active then return holder end
+                local paint = holder.paintTo
+                holder.paintTo = function(self, bb, x, y)
+                    -- 选中圈的颜色由皮肤给。没写就不画，不拿一套固定的金去套所有主题。
+                    local gold = num("tab_halo")
+                    local edge = num("border") or num("gold")
+                    if gold then
+                        local radius = math.floor(math.min(box_w, box_h) / 2)
+                        pcall(function()
+                            bb:paintRoundedRectRGB32(x, y, box_w, box_h, Theme.color(gold), radius)
+                        end)
+                        if edge then
+                            pcall(function()
+                                bb:paintBorderRGB32(x, y, box_w, box_h,
+                                    math.max(2, math.floor(box_w * 0.018)),
+                                    Theme.color(edge), radius, true)
+                            end)
+                        end
+                    end
+                    paint(self, bb, x, y)
+                end
+                return holder
             end
+            -- 不显示文字时底栏走 Icon.widget，一次一格，按页签顺序。选中与否不在参数里。
+            local tab_i = 0
             function Icon.widget(spec)
+                tab_i = tab_i + 1
                 local path = image_path(spec)
                 if not path or not box_w then return orig_widget(spec) end
-                return medallion(path)
+                local tab = opts.tabs[tab_i]
+                return medallion(path, tab ~= nil and tab.id == opts.active)
             end
             function Icon.label(spec)
                 local path = image_path(spec)
                 if not path or not box_w then return orig_label(spec) end
-                local icon = medallion(path)
+                local active = spec.face == "cfont"
+                local icon = medallion(path, active)
                 if value.tab_text == false or not spec.text then return icon end
+                local fg = active and (num("gold") or num("cream")) or (num("cream") or num("page"))
                 local text = Text.tint(TextWidget:new{
                     text = spec.text,
                     face = Theme.face(spec.face or "xx_smallinfofont", spec.font_size or 12),
-                    fgcolor = spec.text_color or spec.color,
+                    fgcolor = Theme.color(fg),
                     max_width = spec.max_width,
                 })
                 local group = VerticalGroup:new{ align = "center" }
@@ -628,39 +706,14 @@ local function hook_tabs()
             Icon.label = orig_label
             Icon.widget = orig_widget
             if not ok then error(widget, 0) end
-            -- 选中格原来铺一整块底色，红墙上就是一块浅粉。改成只在按钮后面垫一个更大的圆盘。
-            local function paint_selected(self, bb, x, y)
-                if self.dimen then self.dimen.x, self.dimen.y = x, y end
-                local child = self[1]
-                if not child or not child.paintTo then return end
-                local bw, bh = self.box_w, self.box_h
-                local cs = child:getSize()
-                local ix = x + math.floor((bw - cs.w) / 2)
-                local iy = y + math.floor((bh - cs.h) / 2)
-                local plate = math.min(cs.w, cs.h, bw, bh)
-                local px = x + math.floor((bw - plate) / 2)
-                local py = iy + math.floor((cs.h - plate) / 2)
-                local radius = math.floor(plate / 2)
-                local cream = num("cream") or num("page")
-                local ink = num("ink")
-                if cream then
-                    pcall(function()
-                        bb:paintRoundedRectRGB32(px, py, plate, plate, Theme.color(cream), radius)
-                    end)
-                end
-                if ink then
-                    pcall(function()
-                        bb:paintBorderRGB32(px, py, plate, plate,
-                            math.max(3, math.floor(plate * 0.03)), Theme.color(ink), radius, true)
-                    end)
-                end
-                child:paintTo(bb, ix, iy)
-            end
+            -- 选中格多一个 border=0，壁纸只摘「只有 bg」的格子，浅粉底色会留在圆章后面。
+            -- 直接清空，不改成页面色再指望壁纸来摘。
             local function walk(node)
                 if type(node) ~= "table" then return end
                 local style = node.style
-                if style and node.paintTo == Box.paintTo and style.border == 0 and style.bg ~= nil then
-                    node.paintTo = paint_selected
+                if style and style.border == 0 and style.bg ~= nil and node.box_w then
+                    node.style = {}
+                    node.bg_alpha = nil
                 end
                 for _i, child in ipairs(node) do walk(child) end
             end
@@ -717,69 +770,175 @@ local function hook_text()
 end
 
 local function dress_fields(input)
-    if not flag("input") then return end
-    local bg = num("cream") or num("page")
-    local border = num("border") or num("ink")
-    if not bg or not border then return end
-    for _i, frame in ipairs(input.frames or {}) do
+    local bg = num("cream")
+    local gold = num("gold")
+    local wood = num("border")
+    if not bg and not gold then return end
+    for i, frame in ipairs(input.frames or {}) do
         local style = frame.style
         if type(style) == "table" then
-            style.bg = bg
-            style.border_color = border
-            style.border = math.max(2, style.border or 0)
-            local h = frame.box_h or 0
-            if h > 0 then style.radius = math.floor(h / 2) end
+            if bg then style.bg = bg end
+            if gold then
+                style.border_color = i == input.focus_idx and gold or (wood or gold)
+                style.border = math.max(2, style.border or 0)
+            end
         end
     end
 end
 
 local function hook_input()
     local Input = require("ui.themes.widgets.input")
+    local InputText = require("ui/widget/inputtext")
+    if not InputText._yuehua_bg then
+        InputText._yuehua_bg = true
+        local orig_box = InputText.initTextBox
+        function InputText:initTextBox(...)
+            orig_box(self, ...)
+            local bg = num("cream")
+            if not bg then return end
+            local box = self.text_widget
+            if box and box.text_widget then box = box.text_widget end
+            if not box or not box._updateLayout then return end
+            box.bgcolor = Theme.color(bg)
+            box:_updateLayout()
+        end
+    end
     if Input._yuehua then return end
     Input._yuehua = true
     local orig_init = Input.init
     function Input:init(...)
         orig_init(self, ...)
-        if flag("input") then dress_fields(self) end
+        dress_fields(self)
     end
     local orig_focus = Input.onSwitchFocus
     function Input:onSwitchFocus(input)
         orig_focus(self, input)
-        if flag("input") then dress_fields(self) end
+        dress_fields(self)
+    end
+    -- 多字段加键盘时，面板比键盘上方的空档高。先把最高的输入框压到能放下，
+    -- 再把面板底边对齐键盘。标题和按钮都留在屏幕里。
+    local orig_place = Input.place
+    function Input:place()
+        orig_place(self)
+        local input = self.inputs and self.inputs[self.focus_idx]
+        if not input or not input:isKeyboardVisible() then return end
+        local kb = input:getKeyboardDimen()
+        local panel = self[1]
+        if not kb or not kb.h or not panel or not panel.getSize then return end
+        local limit = self.dimen.h - kb.h - Theme.px(self.theme.space.sm)
+        if limit < 160 then return end
+        if not self._kb_fit then
+            self._kb_fit = true
+            local overflow = panel:getSize().h - limit
+            local tall, tall_h = nil, 0
+            for _i, frame in ipairs(self.frames or {}) do
+                local fh = frame.box_h or frame:getSize().h
+                if fh > tall_h then tall, tall_h = frame, fh end
+            end
+            -- 多行框可以压成一行。单行框不动。压完仍超，再收面板内边距。
+            local floor_h = tall and (tall.padding or 0) * 2 + 40 or 0
+            if tall and overflow > 0 and tall_h > floor_h then
+                local cut = math.min(overflow, tall_h - floor_h)
+                tall.box_h = tall_h - cut
+                tall.height = tall.box_h
+                if tall.dimen then tall.dimen.h = tall.box_h + (tall.shadow or 0) end
+                local input_w = tall[1]
+                if type(input_w) == "table" then
+                    local ih = tall.box_h - (tall.padding or 0) * 2
+                    if ih < 36 then ih = 36 end
+                    input_w.height = ih
+                    -- 只改 height 不会重画。文本框是 init 时按原高度建的，得重建才会变矮。
+                    if input_w.initTextBox then input_w:initTextBox() end
+                end
+                if panel.box_h then panel.box_h = panel.box_h - cut end
+                if panel.dimen then panel.dimen.h = panel.dimen.h - cut end
+                overflow = overflow - cut
+            end
+            if overflow > 0 and panel.padding and panel.padding > 8 then
+                local drop = math.min(panel.padding - 8, math.ceil(overflow / 2))
+                panel.padding = panel.padding - drop
+                if panel.box_h then panel.box_h = panel.box_h - drop * 2 end
+                if panel.dimen then panel.dimen.h = panel.dimen.h - drop * 2 end
+            end
+            local function reset(node, depth)
+                if type(node) ~= "table" or depth > 8 then return end
+                if node.resetLayout then node:resetLayout() end
+                node._size = nil
+                for _i, child in ipairs(node) do reset(child, depth + 1) end
+            end
+            reset(panel, 0)
+        end
+        local height = panel:getSize().h
+        local kb_top = self.dimen.h - kb.h
+        local y = math.max(0, kb_top - height)
+        -- 键盘顶上有一条不画底的缝，后面的页面会从这里露出来。面板已经顶到键盘时伸进这条缝。
+        local cover = kb_top + 16
+        local stretched = false
+        local bottom = y + height
+        if not self._kb_cover and bottom < cover and panel.box_h then
+            self._kb_cover = true
+            local extra = cover - bottom
+            panel.box_h = panel.box_h + extra
+            if panel.dimen then panel.dimen.h = panel.dimen.h + extra end
+            stretched = true
+        end
+        if y == self.panel_y and not stretched then return end
+        self.panel_y = y
+        require("ui/uimanager"):setDirty(self, "ui")
     end
 end
 
 local function hook_switch()
     local Widget = require("ui/widget/widget")
     local Geom = require("ui/geometry")
+    local Blitbuffer = require("ffi/blitbuffer")
+    -- 胶囊是半圆角。RGB 圆角在 blitbuffer 里走逐像素 Lua，一颗大约 12ms。
+    -- 开和关各画进一张小图，之后每帧只贴图。
+    local sprites = {}
+    local function paint_switch(bb, x, y, w, h, on, track, border)
+        local radius = math.floor(h / 2)
+        local color = Theme.color(track)
+        if type(track) ~= "number" or track > 0xFF then
+            bb:paintRoundedRectRGB32(x, y, w, h, color, radius)
+        else
+            bb:paintRoundedRect(x, y, w, h, color, radius)
+        end
+        if not on and border then
+            pcall(function()
+                bb:paintBorderRGB32(x, y, w, h, 1, Theme.color(border), radius, true)
+            end)
+        end
+        local knob = h - Theme.px(4)
+        if knob < 2 then return end
+        local kx = on and (x + w - knob - Theme.px(2)) or (x + Theme.px(2))
+        local ky = y + math.floor((h - knob) / 2)
+        bb:paintRoundedRectRGB32(kx, ky, knob, knob, Theme.color(0xFFFFFF), math.floor(knob / 2))
+    end
     local Switch = Widget:extend{ on = false }
     function Switch:init()
         self.dimen = Geom:new{ w = Theme.px(40), h = Theme.px(22) }
     end
     function Switch:paintTo(bb, x, y)
         local w, h = self.dimen.w, self.dimen.h
-        local on_color = num("accent") or 0xC64A2E
-        local off_color = num("cream") or num("page") or 0xFFF8EE
+        local on_color = color_of("accent")
+        local off_color = color_of("cream", "page")
+        if not on_color or not off_color or w < 2 or h < 2 then return end
         local track = self.on and on_color or off_color
-        local color = Theme.color(track)
-        local radius = math.floor(h / 2)
-        if track > 0xFF then
-            bb:paintRoundedRectRGB32(x, y, w, h, color, radius)
-        else
-            bb:paintRoundedRect(x, y, w, h, color, radius)
+        local border = (not self.on) and (num("border") or num("ink")) or 0
+        local inverse = bb.getInverse and bb:getInverse() or 0
+        local key = w .. "x" .. h .. ":" .. (self.on and "1" or "0")
+            .. ":" .. track .. ":" .. tostring(border) .. ":" .. tostring(inverse)
+        local sprite = sprites[key]
+        if not sprite then
+            sprite = Blitbuffer.new(w, h, Blitbuffer.TYPE_BBRGB32)
+            if inverse == 1 then sprite:setInverse(true) end
+            paint_switch(sprite, 0, 0, w, h, self.on == true, track, border ~= 0 and border or nil)
+            sprites[key] = sprite
         end
-        if not self.on then
-            local border = num("border") or num("ink")
-            if border then
-                pcall(function()
-                    bb:paintBorderRGB32(x, y, w, h, 1, Theme.color(border), radius, true)
-                end)
-            end
+        local ok = pcall(function() bb:alphablitFrom(sprite, x, y, 0, 0, w, h) end)
+        if not ok then
+            paint_switch(bb, x, y, w, h, self.on == true, track, border ~= 0 and border or nil)
         end
-        local knob = h - Theme.px(4)
-        local kx = self.on and (x + w - knob - Theme.px(2)) or (x + Theme.px(2))
-        local ky = y + math.floor((h - knob) / 2)
-        bb:paintRoundedRectRGB32(kx, ky, knob, knob, Theme.color(0xFFFFFF), math.floor(knob / 2))
     end
 
     local Row = require("ui.themes.widgets.row")
@@ -868,9 +1027,10 @@ local function hook_marks()
         local pad = math.max(1, math.floor(box * 0.12))
         local side = box - pad * 2
         if side < 4 then return end
-        local accent = num("accent") or 0xC64A2E
-        local cream = num("cream") or num("page") or 0xFFF8EE
-        local border = num("border") or num("ink") or 0x8B5A3C
+        local accent = color_of("accent")
+        local cream = color_of("cream", "page")
+        local border = color_of("border", "ink")
+        if not accent or not cream then return end
         local radius = math.max(2, math.floor(side * 0.22))
         local on = self.kind == "check" or self.kind == "radio"
         if self.kind == "radio" or self.kind == "radio_off" then
@@ -956,7 +1116,6 @@ function M.install()
     hook_theme()
     hook_text()
     hook_dialog()
-    hook_progress()
     hook_tabs()
     hook_input()
     hook_switch()

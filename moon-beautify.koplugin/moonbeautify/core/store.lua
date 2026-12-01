@@ -21,6 +21,29 @@
                        false/空 = 关；旧 fit 字段仅兼容读取，不再提供入口
   widget_lace_fit  —   已废弃，不再单独占键
   rows         table   并排组合：{ { 组件id, 组件id }, ... }，同一页的同组成员合成一行
+  skin         table   控件皮肤。有内容才画，缺省沿用用户当前界面风格。
+                       颜色：page ink accent muted faint disabled gold cream track border dialog card selected
+                       几何：radius dialog_radius progress_height tile（"circle"）mark
+                       图：roof 弹窗顶覆盖、modal_bg / modal_bottom 弹窗背景和底覆盖、
+                       toast_* / sheet_* / settings_* 提示、动作表、设置弹窗的背景与顶底覆盖和内边距
+                       （toast_knot 挂在提示右缘的中国结，不占顶覆盖）、
+                       titlebar_bg / titlebar_pad 标题栏、btn_primary / btn_normal 按钮框、
+                       tab_on / tab_off / tab_bg / tab_fit 底栏选中图、静态图、背景和缩放，
+                       tab_roof / tab_selected 底栏屋檐和角花、
+                       pager_prev / pager_prev_off / pager_next / pager_next_off 翻页图标（可用、禁用各一张）、input_bg 输入框背景、image_frame 图片边框。
+                       设置页「控件」分组改这些路径
+                       开关：switch input slider marks 为 true 才改对应控件；
+                       tab = "roof" 底栏一条屋檐加选中格，"fill" 选中格铺 accent；title = "ink" 标题用墨色
+                       popup_top / popup_bottom  设置弹窗离屏幕上沿、下沿的距离（物理像素，0 为居中）
+                       dialog_pad  全屏列表四边内边距（物理像素，0 为贴边）。文件选择器这类铺相框时用
+                       roof_pad    屋檐让位，弹窗内容顶上再让出的物理像素。0 不让
+                       roof_overlap 屋檐压进面板的百分比。没写按 22，0 是完全挂在框外
+                       tab_halo    底栏选中圆章背后的颜色。没写不画
+                       card_line   true 时小卡片描 accent 外圈和 gold 内圈
+                       btn_primary_pad / btn_normal_pad  牌匾按钮文字两侧内边距（物理像素，0 不收）
+                       tab_pad  底栏圆章在自动缝隙之外再收的像素。excerpt_pad  书摘卡片文字内收像素
+                       excerpt  首页书摘卡片图。有图才换成摘录卡片，没有就沿用纯文字
+                       不改月读的界面风格列表。宫墙只是填了这张表的一套主题。
   ime_bg       table   输入法美化（分区键皮，借鉴搜狗分区）：
                        src / veil / focus     键盘大背景、内容提亮 0-100、取景选区
                        regions               { letter/number/space/symbol/func/nav = { src, focus } }
