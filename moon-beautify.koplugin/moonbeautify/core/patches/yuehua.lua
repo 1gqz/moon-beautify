@@ -29,6 +29,8 @@ ext.beautify.skin 有内容才画。颜色、圆角、屋檐图都从这张表�
 local RenderImage = require("ui/renderimage")
 local Blitbuffer = require("ffi/blitbuffer")
 local Theme = require("ui.themes")
+local Slice = require("moonbeautify.render.slice")
+local stamp = require("moonbeautify.render.bg").stamp
 
 local M = {}
 local orig_current
@@ -229,10 +231,16 @@ local finial_cache = {}
 
 local function image(path)
     if type(path) ~= "string" or path == "" then return nil end
+    local rev = stamp(path)
     local hit = images[path]
-    if hit ~= nil then return hit or nil end
+    if type(hit) == "table" and hit.rev == rev then return hit.bb end
+    if type(hit) == "table" and hit.bb and hit.bb.free then hit.bb:free() end
     local bb = load_image(path)
-    images[path] = bb or false
+    if not bb then
+        images[path] = nil
+        return nil
+    end
+    images[path] = { rev = rev, bb = bb }
     return bb
 end
 
@@ -244,7 +252,7 @@ end
 --- 底梁对齐框宽，卷边伸到框外，把左右角盖住。
 --- 只量最下面的实心梁，翘起的檐尖不参与，否则尖贴在框角上，角还是露着。
 local function finial_span(src, path)
-    local hit = finial_cache[path]
+    local hit = finial_cache[path .. "\0" .. stamp(path)]
     if hit then return hit[1], hit[2] end
     local w, h = src:getWidth(), src:getHeight()
     local min_l, max_r, n = w, -1, 0
@@ -268,7 +276,7 @@ local function finial_span(src, path)
         end
     end
     if n < 3 then min_l, max_r = 0, w - 1 end
-    finial_cache[path] = { min_l, max_r }
+    finial_cache[path .. "\0" .. stamp(path)] = { min_l, max_r }
     return min_l, max_r
 end
 
@@ -284,7 +292,7 @@ local function roof_for(width)
     local dw = math.floor(sw * width / span)
     local dh = math.max(8, math.floor(sh * dw / sw))
     local dx = -math.floor(left * dw / sw)
-    local key = path .. "\0" .. dw
+    local key = path .. "\0" .. stamp(path) .. "\0" .. dw
     local hit = roof_cache[key]
     if hit then return hit[1], hit[2] end
     local scaled = src:scale(dw, dh)
@@ -292,55 +300,12 @@ local function roof_for(width)
     return scaled, dx
 end
 
---- 牌匾裁切再拼。四角按短边等比贴，直边和中间只取源图正中两像素。
-local frame_cache = {}
-
-local function frame_for(path, width, height)
-    local src = image(path)
-    if not src or width < 40 or height < 18 then return nil end
-    local key = path .. "\0" .. width .. "x" .. height
-    local hit = frame_cache[key]
-    if hit then return hit end
-    local sw, sh = src:getWidth(), src:getHeight()
-    local function fit_cap(side, limit)
-        local cap = math.max(8, math.floor(side * 0.42))
-        return math.min(cap, math.floor((limit - 4) / 2))
-    end
-    local cap_src = math.min(fit_cap(math.min(sw, sh), sw), fit_cap(math.min(sw, sh), sh))
-    local cap = math.min(fit_cap(math.min(width, height), width), fit_cap(math.min(width, height), height))
-    if cap_src < 4 or cap < 4 then return nil end
-    local out = Blitbuffer.new(width, height, src:getType())
-    local function piece(dx, dy, pw, ph, sx, sy, piece_w, piece_h)
-        if pw < 1 or ph < 1 or piece_w < 1 or piece_h < 1 then return end
-        local tmp = Blitbuffer.new(piece_w, piece_h, src:getType())
-        tmp:blitFrom(src, 0, 0, sx, sy, piece_w, piece_h)
-        local scaled = (piece_w == pw and piece_h == ph) and tmp or tmp:scale(pw, ph)
-        if scaled ~= tmp then tmp:free() end
-        out:blitFrom(scaled, dx, dy, 0, 0, pw, ph)
-        scaled:free()
-    end
-    local mx = math.max(cap_src, math.min(sw - cap_src - 2, math.floor(sw / 2) - 1))
-    local my = math.max(cap_src, math.min(sh - cap_src - 2, math.floor(sh / 2) - 1))
-    local mid_w, mid_h = width - cap * 2, height - cap * 2
-    piece(0, 0, cap, cap, 0, 0, cap_src, cap_src)
-    piece(width - cap, 0, cap, cap, sw - cap_src, 0, cap_src, cap_src)
-    piece(0, height - cap, cap, cap, 0, sh - cap_src, cap_src, cap_src)
-    piece(width - cap, height - cap, cap, cap, sw - cap_src, sh - cap_src, cap_src, cap_src)
-    piece(cap, 0, mid_w, cap, mx, 0, 2, cap_src)
-    piece(cap, height - cap, mid_w, cap, mx, sh - cap_src, 2, cap_src)
-    piece(0, cap, cap, mid_h, 0, my, cap_src, 2)
-    piece(width - cap, cap, cap, mid_h, sw - cap_src, my, cap_src, 2)
-    piece(cap, cap, mid_w, mid_h, mx, my, 2, 2)
-    frame_cache[key] = out
-    return out
-end
-
 local width_cache = {}
 
 local function fit_width(path, width)
     local src = image(path)
     if not src or width < 16 then return nil end
-    local key = path .. "\0w" .. width
+    local key = path .. "\0" .. stamp(path) .. "\0w" .. width
     local hit = width_cache[key]
     if hit then return hit end
     local sw, sh = src:getWidth(), src:getHeight()
@@ -362,7 +327,7 @@ local function hook_dialog()
             local value = skin()
             local path = value and (plaque == "primary" and value.btn_primary or value.btn_normal)
             local bw, bh = self.box_w, self.box_h
-            local frame = type(path) == "string" and frame_for(path, bw, bh)
+            local frame = type(path) == "string" and Slice.frame(image(path), path, bw, bh)
             if frame then
                 pcall(blit, bb, frame, x, y)
                 local child = self[1]

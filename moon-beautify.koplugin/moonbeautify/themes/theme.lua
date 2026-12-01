@@ -652,6 +652,38 @@ local function adoptNav(conf)
     bg.regions.nav = { src = alt, focus = focus }
 end
 
+--- 新目录和新 theme.lua 都就位之后才丢旧 assets。任一步失败把旧目录改回去。
+---@return boolean
+local function replacePublished(dir, newAssets, newTheme)
+    local assets = dir .. "/assets"
+    local themePath = dir .. "/theme.lua"
+    local oldAssets = dir .. "/.assets-old"
+    Fs.removeTree(oldAssets)
+    local had = lfs.attributes(assets, "mode") ~= nil
+    if had and not os.rename(assets, oldAssets) then
+        Fs.removeTree(newAssets)
+        os.remove(newTheme)
+        return false
+    end
+    if not os.rename(newAssets, assets) then
+        if had then os.rename(oldAssets, assets) end
+        Fs.removeTree(newAssets)
+        os.remove(newTheme)
+        return false
+    end
+    if not os.rename(newTheme, themePath) then
+        if had then
+            os.rename(assets, newAssets)
+            os.rename(oldAssets, assets)
+        end
+        Fs.removeTree(had and newAssets or assets)
+        os.remove(newTheme)
+        return false
+    end
+    if had then Fs.removeTree(oldAssets) end
+    return true
+end
+
 --- 把当前配置存成主题（同名覆盖）。只生成快照，不改变应用中的主题。
 ---@param name string
 ---@param meta { author?: string, pack_version?: string, font?: boolean, font_remote?: table }|nil
@@ -708,8 +740,7 @@ function Theme.save(name, meta)
         Fs.removeTree(newAssets)
         return false, _("写不了 %s", newTheme)
     end
-    Fs.removeTree(dir .. "/assets")
-    if not os.rename(newAssets, dir .. "/assets") or not os.rename(newTheme, dir .. "/theme.lua") then
+    if not replacePublished(dir, newAssets, newTheme) then
         return false, _("替换主题文件失败")
     end
     -- 记住作者和主题名，下次保存预填
@@ -901,7 +932,6 @@ function Theme.applyPart(name, slot, enable)
         conf.part_backups[slot] = nil
         conf.theme_parts[slot] = nil
     end
-    conf.active_theme = Theme.sanitize(name)
     Store.save()
     note("moonbeautify theme part toggled", part.id, enable and "on" or "off")
     return true
@@ -953,6 +983,12 @@ function Theme.deletePart(name, slot)
     if not inUse then
         if native then inUse = native.matches(remapped) else inUse = Parts.matches(live, remapped, slot) end
     end
+    -- 先落盘。写失败时当前配置和图片都保持原样。
+    data.name = safe
+    data.parts = raw
+    if not writeTheme(dir .. "/theme.lua", data) then
+        return false, _("写不了 %s", dir .. "/theme.lua")
+    end
     if inUse then
         local backup = type(live.part_backups) == "table" and live.part_backups[slot] or nil
         if backup and removed.type == "component" then
@@ -992,9 +1028,6 @@ function Theme.deletePart(name, slot)
     end
     prune(assetsDir, "")
 
-    data.name = safe
-    data.parts = raw
-    if not writeTheme(dir .. "/theme.lua", data) then return false, _("写不了 %s", dir .. "/theme.lua") end
     note("moonbeautify theme part deleted", pid)
     return true
 end

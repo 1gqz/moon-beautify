@@ -47,6 +47,11 @@ local function fileMtime(path)
     return lfs.attributes(path, "modification") or 0
 end
 
+--- 同路径换图后缓存必须失效。皮肤框、顶层图和这里用同一个修改时间。
+function Bg.stamp(path)
+    return fileMtime(path)
+end
+
 local function fileKey(path)
     return path .. "@" .. tostring(fileMtime(path))
 end

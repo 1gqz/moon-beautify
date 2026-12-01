@@ -15,7 +15,8 @@ local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
 local Color = require("moonbeautify.render.color")
 
-local nativeSize = require("moonbeautify.render.bg").nativeSize
+local Bg = require("moonbeautify.render.bg")
+local nativeSize = Bg.nativeSize
 
 local Deco = {}
 
@@ -80,7 +81,7 @@ function Deco.render(path, w, h, focus)
     local fw = math.max(0.01, math.min(1 - fx, tonumber(focus.w) or 1))
     local fh = math.max(0.01, math.min(1 - fy, tonumber(focus.h) or 1))
     local fkey = "#focus" .. fx .. "," .. fy .. "," .. fw .. "," .. fh
-    local key = path .. "#" .. fkey .. "#" .. w .. "x" .. h .. "#" .. Color.modeKey()
+    local key = path .. "@" .. Bg.stamp(path) .. "#" .. fkey .. "#" .. w .. "x" .. h .. "#" .. Color.modeKey()
     local hit = cache[key]
     if hit then return hit end
     local iw, ih = nativeSize(path)

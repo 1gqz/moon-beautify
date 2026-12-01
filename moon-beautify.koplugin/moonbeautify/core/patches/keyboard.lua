@@ -20,6 +20,7 @@ LuaJIT 把 cdata 的 __index 收成了 C 函数，元表也换不了。
 local Store = require("moonbeautify.core.store")
 local Blitbuffer = require("ffi/blitbuffer")
 local RenderImage = require("ui/renderimage")
+local stamp = require("moonbeautify.render.bg").stamp
 
 local M = {}
 local mascot_cache = {}
@@ -34,16 +35,13 @@ end
 
 --- 吉祥物按目标尺寸出一张，结果按路径和尺寸缓存。
 local function mascotAt(path, w, h, mirror)
-    local key = path .. "\0" .. w .. "x" .. h .. (mirror and "\0m" or "")
+    local key = path .. "\0" .. stamp(path) .. "\0" .. w .. "x" .. h .. (mirror and "\0m" or "")
     local hit = mascot_cache[key]
-    if hit ~= nil then return hit or nil end
+    if hit then return hit end
     local ok, src = pcall(function()
         return RenderImage:renderImageFile(path, false)
     end)
-    if not ok or not src then
-        mascot_cache[key] = false
-        return nil
-    end
+    if not ok or not src then return nil end
     local bb = src
     if src:getWidth() ~= w or src:getHeight() ~= h then
         bb = src:scale(w, h)

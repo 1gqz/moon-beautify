@@ -68,6 +68,88 @@ T.test("theme: 目录不可写时保存失败且旧存档完好", function()
     T.eq(T.read(root .. "/A/theme.lua"), before)
 end)
 
+T.test("theme: 替换 assets 失败时旧图和 theme.lua 保持原样", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local img = T.tmpdir() .. "/a.png"
+    T.write(img, "A")
+    T.conf.badge_src = img
+    T.ok(Theme.save("A", META))
+    local before = T.read(root .. "/A/theme.lua")
+    local real = os.rename
+    os.rename = function(from, to)
+        if from == root .. "/A/.assets-new" and to == root .. "/A/assets" then
+            return nil, "injected"
+        end
+        return real(from, to)
+    end
+    T.conf.badge_scale = 3
+    local ok, err = Theme.save("A", META)
+    os.rename = real
+    T.eq(ok, false)
+    T.ok(err and err:find("替换"), tostring(err))
+    T.eq(T.read(root .. "/A/assets/a.png"), "A")
+    T.eq(T.read(root .. "/A/theme.lua"), before)
+end)
+
+T.test("theme: 删部件写盘失败时图和当前配置都还在", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local src = T.tmpdir()
+    T.write(src .. "/a.png", "A")
+    T.write(src .. "/b.png", "B")
+    T.conf.badge_src = src .. "/a.png"
+    T.conf.badge2_src = src .. "/b.png"
+    T.ok(Theme.save("B", META))
+    local before = T.read(root .. "/B/theme.lua")
+    T.conf.badge2_src = root .. "/B/assets/b.png"
+    local Fs = require("utils.fs")
+    local orig = Fs.write
+    Fs.write = function() return nil, "injected" end
+    local ok, err = Theme.deletePart("B", "badge2")
+    Fs.write = orig
+    T.eq(ok, false)
+    T.ok(err and err:find("写不了"), tostring(err))
+    T.eq(T.read(root .. "/B/assets/b.png"), "B")
+    T.eq(T.read(root .. "/B/theme.lua"), before)
+    T.eq(T.conf.badge2_src, root .. "/B/assets/b.png")
+end)
+
+T.test("theme: 启用单个部件不改应用中的主题", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local img = T.tmpdir() .. "/a.png"
+    T.write(img, "A")
+    T.conf.badge_src = img
+    T.ok(Theme.save("A", META))
+    T.conf.badge_scale = 2
+    T.ok(Theme.save("B", META))
+    T.ok(Theme.apply("A"))
+    T.eq(T.conf.active_theme, "A")
+    T.ok(Theme.applyPart("B", "badge1", true))
+    T.eq(T.conf.active_theme, "A")
+    T.eq(T.conf.theme_parts.badge1, "B/badge1")
+end)
+
+T.test("theme: 字体 set 失败不改加粗", function()
+    local saved = package.loaded["ui.fonts"]
+    package.loaded["ui.fonts"] = {
+        pathForId = function() return "/font.ttf" end,
+        userFontPath = function() return nil end,
+        settingsFontsDir = function() return "/tmp" end,
+        set = function() return false, "bad font" end,
+        applyCurrent = function() error("不应在 set 失败后刷新字体") end,
+    }
+    local Font = require("moonbeautify.themes.font_part")
+    T.native["ui"] = { ui_font = "old.ttf", ui_font_name = "旧", font_bold = false }
+    local ok, err = Font.apply({ ui_font = "old.ttf", ui_font_name = "旧", font_bold = true })
+    package.loaded["ui.fonts"] = saved
+    T.eq(ok, false)
+    T.eq(err, "bad font")
+    T.eq(T.native["ui"].font_bold, false)
+    T.eq(T.native["ui"].ui_font, "old.ttf")
+end)
+
 T.test("theme: updatePartConf 改写部件并保留其他部件", function()
     local root = T.tmpdir()
     Theme.setRoot(root)

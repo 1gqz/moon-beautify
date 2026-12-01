@@ -107,11 +107,12 @@ function M.apply(partConf)
         return false, "font_missing"
     end
     local ok, err = Fonts.set(id, partConf.ui_font_name or "")
+    if ok ~= true then return false, err end
     local c = MoonSettings.get(ID)
     c.font_bold = partConf.font_bold == true
     MoonSettings.save(ID, c)
     Fonts.applyCurrent()
-    return ok == true, err
+    return true
 end
 
 function M.matches(partConf)

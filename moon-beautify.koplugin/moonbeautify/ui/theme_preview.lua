@@ -205,7 +205,12 @@ local function withConf(conf, fn)
     Store.conf = function() return conf end
     local ok, result = pcall(fn)
     Store.conf = real
-    return ok and result or nil
+    if not ok then
+        pcall(function()
+            require("utils.log").warn("moonbeautify preview " .. tostring(result))
+        end)
+    end
+    return ok, result
 end
 
 local Device, Geom, VerticalGroup, VerticalSpan, HorizontalGroup, HorizontalSpan
@@ -346,20 +351,22 @@ local function homeColumn(spec, conf, inner, height)
     side = math.max(UITheme.px(36), side)
     for _i, block in ipairs(spec.blocks) do
         if block.kind == "badges" then
-            add(withConf(conf, function()
-                local row = HorizontalGroup:new{ align = "center" }
+            local ok, row = withConf(conf, function()
+                local group = HorizontalGroup:new{ align = "center" }
                 for i, slot in ipairs(block.slots) do
-                    if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
-                    row[#row + 1] = require("moonbeautify.widgets.view").badge(side, side, SLOT_PREFIX[slot])
+                    if i > 1 then group[#group + 1] = HorizontalSpan:new{ width = gap } end
+                    group[#group + 1] = require("moonbeautify.widgets.view").badge(side, side, SLOT_PREFIX[slot])
                 end
-                return row
-            end))
+                return group
+            end)
+            if ok then add(row) end
         elseif block.kind == "frame" then
             local fw = math.floor(inner * 0.86)
             local fh = math.max(UITheme.px(48), math.floor(math.min(fw * 0.62, height * 0.36)))
-            add(withConf(conf, function()
+            local ok, frame = withConf(conf, function()
                 return require("moonbeautify.widgets.frame").build(fw, fh, SLOT_PREFIX[block.slot])
-            end))
+            end)
+            if ok then add(frame) end
         end
     end
     if #col == 0 then return nil end

@@ -69,10 +69,6 @@ local function colorString(v)
     return string.format("#%06X", n)
 end
 
-local function backgroundValue(v)
-    return colorString(v)
-end
-
 local function pack(h, t, b, sync, bg)
     local out = {}
     if h then out.h_page_margins = h end
@@ -91,7 +87,7 @@ function M.normalize(partConf)
         marginNum(partConf.t_page_margin),
         marginNum(partConf.b_page_margin),
         syncValue(partConf.sync_t_b_page_margins),
-        backgroundValue(partConf.background)
+        colorString(partConf.background)
     )
 end
 

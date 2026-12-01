@@ -9,6 +9,7 @@
 
 local Geom = require("ui/geometry")
 local RenderImage = require("ui/renderimage")
+local stamp = require("moonbeautify.render.bg").stamp
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Theme = require("ui.themes")
 local Text = require("ui.themes.widgets.text")
@@ -34,13 +35,20 @@ local function frame_path()
 end
 
 local function image(path)
+    if type(path) ~= "string" or path == "" then return nil end
+    local rev = stamp(path)
     local hit = frames[path]
-    if hit ~= nil then return hit or nil end
+    if type(hit) == "table" and hit.rev == rev then return hit.bb end
+    if type(hit) == "table" and hit.bb and hit.bb.free then hit.bb:free() end
     local ok, bb = pcall(function()
         return RenderImage:renderImageFile(path, false)
     end)
-    frames[path] = (ok and bb) or false
-    return frames[path] or nil
+    if not ok or not bb then
+        frames[path] = nil
+        return nil
+    end
+    frames[path] = { rev = rev, bb = bb }
+    return bb
 end
 
 local scaled = {}
@@ -48,7 +56,7 @@ local scaled = {}
 local function frame_for(path, width, height)
     local src = image(path)
     if not src or width < 16 or height < 16 then return nil end
-    local key = path .. "\0" .. width .. "x" .. height
+    local key = path .. "\0" .. stamp(path) .. "\0" .. width .. "x" .. height
     local hit = scaled[key]
     if hit then return hit end
     local sw, sh = src:getWidth(), src:getHeight()
