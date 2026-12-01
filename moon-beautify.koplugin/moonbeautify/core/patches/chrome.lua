@@ -279,11 +279,15 @@ local function paint_box(self, bb, x, y)
 end
 
 --- 全屏页不是这种小弹窗。提示、动作表、设置弹窗各自认自己的键，其余弹窗认 modal_*。
+--- 提示就是 Toast 这个类。二维码弹窗也是点一下就关，text 还是码的内容，靠字段会认错。
+local function isToast(modal)
+    local ok, Toast = pcall(require, "ui.themes.widgets.toast")
+    return ok and getmetatable(modal) == Toast
+end
+
 local function kindOf(modal)
     if modal.covers_fullscreen then return nil end
-    if modal.close_on_tap and modal.text ~= nil and modal.items == nil and modal.fields == nil then
-        return "toast"
-    end
+    if isToast(modal) then return "toast" end
     if type(modal.items) == "function" then return "settings" end
     if type(modal.items) == "table" and modal.page then return "sheet" end
     return "modal"
@@ -469,82 +473,6 @@ local function hook_tabs()
     end
 end
 
---- 相框壁纸左下角的图案（熊猫）会盖住贴边的上一页键。量出图案右缘，翻页条靠上时让开。
-local corner_cache
-local function corner_span()
-    if corner_cache then return corner_cache.right, corner_cache.top end
-    local function none()
-        corner_cache = { right = 0, top = 99999 }
-        return 0, 99999
-    end
-    local ok, conf = pcall(function()
-        return require("utils.settings").get("features.wallpaper")
-    end)
-    local path = ok and type(conf) == "table" and conf.wallpaper_enabled ~= false
-        and conf.wallpaper_dialog ~= false and conf.wallpaper_image_dialog
-    if type(path) ~= "string" or path == "" then return none() end
-    local src_ok, src = pcall(function() return RenderImage:renderImageFile(path, false) end)
-    if not src_ok or not src then return none() end
-    local w, h = src:getWidth(), src:getHeight()
-    local paper = src:getPixel(math.floor(w / 2), math.floor(h / 2)):getColorRGB32()
-    local function busy(x, y)
-        local c = src:getPixel(x, y):getColorRGB32()
-        if (c.alpha or 255) < 200 then return false end
-        local dr = c.r - paper.r
-        local dg = c.g - paper.g
-        local db = c.b - paper.b
-        return dr * dr + dg * dg + db * db > 50 * 50
-    end
-    local margin = 40
-    local right, top = 0, h
-    for y = math.floor(h * 0.62), h - margin, 6 do
-        for x = margin, math.floor(w * 0.5), 6 do
-            if busy(x, y) then
-                if x > right then right = x end
-                if y < top then top = y end
-            end
-        end
-    end
-    src:free()
-    local screen = require("device").screen
-    local sw, sh = screen:getWidth(), screen:getHeight()
-    if w > 0 and h > 0 and (w ~= sw or h ~= sh) then
-        right = math.floor(right * sw / w)
-        top = math.floor(top * sh / h)
-    end
-    corner_cache = { right = right, top = top }
-    return right, top
-end
-
-local function clear_corner(widget)
-    local orig = widget.paintTo
-    widget.paintTo = function(self, bb, x, y)
-        local row = self[1]
-        if type(row) == "table" and not row._corner_done then
-            local ok, right, top = pcall(corner_span)
-            if not ok then right, top = 0, 99999 end
-            local size = row:getSize()
-            local screen_w = bb:getWidth()
-            -- 底边整幅都是花纹时，右缘会量到屏幕中部。按这个让位，翻页条就不再横贯全屏。
-            if screen_w > 0 and right > screen_w * 0.3 then right = 0 end
-            if size and right > 0 and y + size.h > top and x < right then
-                local shift = right + 12 - x
-                local btn_w = row[1] and row[1]:getSize().w or 0
-                if shift > 8 and shift < size.w - btn_w * 2 - 48 then
-                    table.insert(row, 1, require("ui/widget/horizontalspan"):new{ width = shift })
-                    local center = row[3]
-                    if center and center.dimen then
-                        center.dimen.w = math.max(48, center.dimen.w - shift)
-                    end
-                    row:resetLayout()
-                end
-            end
-            row._corner_done = true
-        end
-        return orig(self, bb, x, y)
-    end
-end
-
 local function hook_pager()
     local Pager = require("ui.themes.widgets.pager")
     if Pager._chrome then return end
@@ -577,7 +505,6 @@ local function hook_pager()
         end
         swap(row[1], prev, prev_off)
         swap(row[#row], nxt, nxt_off)
-        clear_corner(widget)
         return widget
     end
 end
