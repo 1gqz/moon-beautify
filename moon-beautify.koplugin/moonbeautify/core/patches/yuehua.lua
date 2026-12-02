@@ -29,6 +29,17 @@ ext.beautify.skin 有内容才画。颜色、圆角、屋檐图都从这张表�
 local RenderImage = require("ui/renderimage")
 local Blitbuffer = require("ffi/blitbuffer")
 local Theme = require("ui.themes")
+
+-- paintRoundedRectRGB32 逐像素填圆，半径 90 要半秒以上。逐行 paintRect 走 C，边缘不做抗锯齿。
+local function fillDisc(bb, x, y, w, h, color, r)
+    for row = 0, r - 1 do
+        local dy = r - row - 0.5
+        local inset = r - math.floor(math.sqrt(r * r - dy * dy) + 0.5)
+        bb:paintRectRGB32(x + inset, y + row, w - 2 * inset, 1, color)
+        bb:paintRectRGB32(x + inset, y + h - 1 - row, w - 2 * inset, 1, color)
+    end
+    bb:paintRectRGB32(x, y + r, w, h - 2 * r, color)
+end
 local Slice = require("moonbeautify.render.slice")
 local stamp = require("moonbeautify.render.bg").stamp
 
@@ -617,15 +628,14 @@ local function hook_tabs()
                     local edge = num("border") or num("gold")
                     if gold then
                         local radius = math.floor(math.min(box_w, box_h) / 2)
-                        pcall(function()
-                            bb:paintRoundedRectRGB32(x, y, box_w, box_h, Theme.color(gold), radius)
-                        end)
+                        -- 描边是外圈：先铺描边色的大圆，再在里面铺圆章色的小圆。
+                        local bw = math.max(2, math.floor(box_w * 0.018))
                         if edge then
-                            pcall(function()
-                                bb:paintBorderRGB32(x, y, box_w, box_h,
-                                    math.max(2, math.floor(box_w * 0.018)),
-                                    Theme.color(edge), radius, true)
-                            end)
+                            fillDisc(bb, x, y, box_w, box_h, Theme.color(edge), radius)
+                            fillDisc(bb, x + bw, y + bw, box_w - 2 * bw, box_h - 2 * bw,
+                                Theme.color(gold), radius - bw)
+                        else
+                            fillDisc(bb, x, y, box_w, box_h, Theme.color(gold), radius)
                         end
                     end
                     paint(self, bb, x, y)
