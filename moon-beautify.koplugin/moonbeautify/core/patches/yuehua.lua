@@ -11,6 +11,8 @@ ext.beautify.skin 有内容才画。颜色、圆角、屋檐图都从这张表�
   roof_pad     顶部让位：内容从顶上再让出的物理像素，0 不让
   roof_overlap 顶部压进面板的百分比，没写按 22
   tab_halo     底栏选中圆章后面的亮色，没写不画
+  night        夜间色：{ page=…, ink=… }，只写要换的颜色，夜间覆盖同名白天色。
+               月读夜间不反色，写什么色屏幕就显示什么色；没写的颜色夜间沿用白天色
   card_line    true 时小卡片描一圈 accent、内圈 gold
   btn_primary  主按钮牌匾
   btn_normal   次按钮牌匾
@@ -27,6 +29,7 @@ ext.beautify.skin 有内容才画。颜色、圆角、屋檐图都从这张表�
 --]]
 
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local Blitbuffer = require("ffi/blitbuffer")
 local Theme = require("ui.themes")
 
@@ -49,12 +52,10 @@ local hook_slider
 local hook_button
 
 local function skin()
-    local ok, conf = pcall(function()
-        return require("moonbeautify.core.store").conf()
+    local ok, value = pcall(function()
+        return require("moonbeautify.core.store").skin()
     end)
-    local value = ok and type(conf) == "table" and conf.skin or nil
-    if type(value) ~= "table" or next(value) == nil then return nil end
-    return value
+    return ok and value or nil
 end
 
 local function num(key)
@@ -224,7 +225,7 @@ local function blit(bb, src, dx, dy, sx, sy, sw, sh)
     sy = sy or 0
     sw = sw or (src:getWidth() - sx)
     sh = sh or (src:getHeight() - sy)
-    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
+    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), dx, dy, sx, sy, sw, sh) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 
@@ -910,7 +911,7 @@ local function hook_switch()
             paint_switch(sprite, 0, 0, w, h, self.on == true, track, border ~= 0 and border or nil)
             sprites[key] = sprite
         end
-        local ok = pcall(function() bb:alphablitFrom(sprite, x, y, 0, 0, w, h) end)
+        local ok = pcall(function() bb:alphablitFrom(Night.dim(sprite), x, y, 0, 0, w, h) end)
         if not ok then
             paint_switch(bb, x, y, w, h, self.on == true, track, border ~= 0 and border or nil)
         end

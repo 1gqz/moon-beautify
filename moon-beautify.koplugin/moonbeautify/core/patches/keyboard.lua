@@ -20,6 +20,7 @@ LuaJIT 把 cdata 的 __index 收成了 C 函数，元表也换不了。
 local Store = require("moonbeautify.core.store")
 local Blitbuffer = require("ffi/blitbuffer")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local stamp = require("moonbeautify.render.bg").stamp
 
 local M = {}
@@ -97,7 +98,7 @@ local function paintInSlack(bb, strip, path)
     align(bb, sprite)
     local ix = x0 + math.floor((span - pw) / 2)
     local iy = sy + math.floor((sh - ph) / 2)
-    bb:alphablitFrom(sprite, ix, iy, 0, 0, pw, ph)
+    bb:alphablitFrom(Night.dim(sprite), ix, iy, 0, 0, pw, ph)
 end
 
 function M.install()

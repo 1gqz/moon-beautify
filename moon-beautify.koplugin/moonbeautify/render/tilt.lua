@@ -14,6 +14,7 @@
 
 local Blitbuffer = require("ffi/blitbuffer")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
 local Color = require("moonbeautify.render.color")
@@ -85,7 +86,7 @@ function Tilted:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     if self.buf then
         pcall(function()
-            bb:alphablitFrom(self.buf, x, y, 0, 0, self.dimen.w, self.dimen.h)
+            bb:alphablitFrom(Night.dim(self.buf), x, y, 0, 0, self.dimen.w, self.dimen.h)
         end)
     end
 end

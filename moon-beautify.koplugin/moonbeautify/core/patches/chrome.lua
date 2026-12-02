@@ -9,6 +9,7 @@
 
 local Geom = require("ui/geometry")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local Widget = require("ui/widget/widget")
 local Slice = require("moonbeautify.render.slice")
 local stamp = require("moonbeautify.render.bg").stamp
@@ -19,12 +20,10 @@ local images = {}
 local place_cache = {}
 
 local function skin()
-    local ok, conf = pcall(function()
-        return require("moonbeautify.core.store").conf()
+    local ok, value = pcall(function()
+        return require("moonbeautify.core.store").skin()
     end)
-    local value = ok and type(conf) == "table" and conf.skin or nil
-    if type(value) ~= "table" or next(value) == nil then return nil end
-    return value
+    return ok and value or nil
 end
 
 local function pathOf(value)
@@ -48,7 +47,7 @@ end
 local function blit(bb, src, dx, dy)
     align(bb, src)
     local w, h = src:getWidth(), src:getHeight()
-    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, 0, 0, w, h) end)
+    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), dx, dy, 0, 0, w, h) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, 0, 0, w, h) end) end
 end
 
@@ -74,7 +73,7 @@ end
 
 local function blit_region(bb, src, dx, dy, sx, sy, sw, sh)
     align(bb, src)
-    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
+    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), dx, dy, sx, sy, sw, sh) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 

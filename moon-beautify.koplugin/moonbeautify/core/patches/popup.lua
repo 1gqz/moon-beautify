@@ -18,12 +18,10 @@ local UIManager = require("ui/uimanager")
 local M = {}
 
 local function skin()
-    local ok, conf = pcall(function()
-        return require("moonbeautify.core.store").conf()
+    local ok, value = pcall(function()
+        return require("moonbeautify.core.store").skin()
     end)
-    local value = ok and type(conf) == "table" and conf.skin or nil
-    if type(value) ~= "table" then return nil end
-    return value
+    return ok and value or nil
 end
 
 --- 物理像素，非法或负数当 0。

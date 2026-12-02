@@ -18,7 +18,7 @@ function M.install()
         local ok, tabs = pcall(function()
             local conf = Store.conf()
             -- 屋檐底栏用线图标。圆章是另一套图标，塞进角花格里对不上设计稿。
-            local skin = conf.skin
+            local skin = Store.skin()
             if type(skin) == "table" and skin.tab == "roof" then return nil end
             local map = conf.tab_icons
             if type(map) ~= "table" or type(opts.tabs) ~= "table" then return nil end

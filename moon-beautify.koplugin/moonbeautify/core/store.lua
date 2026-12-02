@@ -23,6 +23,7 @@
   rows         table   并排组合：{ { 组件id, 组件id }, ... }，同一页的同组成员合成一行
   skin         table   控件皮肤。有内容才画，缺省沿用用户当前界面风格。
                        颜色：page ink accent muted faint disabled gold cream track border dialog card selected
+                       night       夜间色：同名颜色键的表，夜间覆盖白天色；夜间不反色，所见即所写
                        几何：radius dialog_radius progress_height tile（"circle"）mark
                        图：roof 弹窗顶覆盖、modal_bg / modal_bottom 弹窗背景和底覆盖、
                        toast_* / sheet_* / settings_* 提示、动作表、设置弹窗的背景与顶底覆盖和内边距
@@ -68,6 +69,27 @@ function Store.conf()
         Settings.saveSource(ID)
     end
     return conf
+end
+
+local night_src, night_merged
+
+--- 当前昼夜的控件皮肤：夜间把 skin.night 里的颜色盖到白天色上；没有皮肤返回 nil。
+--- 所有读皮肤的地方都走这里，别直接读 conf.skin，否则夜间还是白天色。
+---@return table|nil
+function Store.skin()
+    local value = Store.conf().skin
+    if type(value) ~= "table" or next(value) == nil then return nil end
+    local night = value.night
+    if type(night) ~= "table" or not require("utils.night").on() then return value end
+    if night_src ~= value or night_merged == nil then
+        local merged = {}
+        for key, item in pairs(value) do merged[key] = item end
+        for key, item in pairs(night) do
+            if type(item) == "number" then merged[key] = item end
+        end
+        night_src, night_merged = value, merged
+    end
+    return night_merged
 end
 
 function Store.save()

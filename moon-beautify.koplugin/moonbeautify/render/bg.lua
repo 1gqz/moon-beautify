@@ -18,6 +18,7 @@
 --]]--
 
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
 local Blitbuffer = require("ffi/blitbuffer")
@@ -104,7 +105,7 @@ end
 --- 把 src 的一块 blit 到 bb（优先 alpha 混合，失败退回直接拷贝）
 local function blit(bb, src, dx, dy, sx, sy, sw, sh)
     alignInverse(bb, src)
-    local ok = pcall(function() bb:alphablitFrom(src, dx, dy, sx, sy, sw, sh) end)
+    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), dx, dy, sx, sy, sw, sh) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 

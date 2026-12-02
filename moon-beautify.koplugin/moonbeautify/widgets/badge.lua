@@ -22,6 +22,7 @@ base 只在「角度变了 / 尺寸变了 / 素材变了」时重算；每帧的
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("moonbeautify.l10n")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local UIManager = require("ui/uimanager")
 local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
@@ -252,7 +253,7 @@ function Painted:paintTo(bb, x, y)
     if self.buf then
         -- 没画到的角落 alpha=0，alphablitFrom 按透明度混合，形状外透出壁纸。
         alignInverse(bb, self.buf)
-        bb:alphablitFrom(self.buf, x, y, 0, 0, self.dimen.w, self.dimen.h)
+        bb:alphablitFrom(Night.dim(self.buf), x, y, 0, 0, self.dimen.w, self.dimen.h)
     end
     self._screen = Geom:new{ x = x, y = y, w = self.dimen.w, h = self.dimen.h }
     if self.animated then Badge.watch(self) end

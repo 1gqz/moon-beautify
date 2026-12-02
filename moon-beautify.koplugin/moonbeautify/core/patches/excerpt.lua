@@ -9,6 +9,7 @@
 
 local Geom = require("ui/geometry")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local stamp = require("moonbeautify.render.bg").stamp
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Theme = require("ui.themes")
@@ -19,12 +20,10 @@ local M = {}
 local frames = {}
 
 local function skin()
-    local ok, conf = pcall(function()
-        return require("moonbeautify.core.store").conf()
+    local ok, value = pcall(function()
+        return require("moonbeautify.core.store").skin()
     end)
-    local value = ok and type(conf) == "table" and conf.skin or nil
-    if type(value) ~= "table" then return nil end
-    return value
+    return ok and value or nil
 end
 
 local function frame_path()
@@ -79,7 +78,7 @@ end
 local function blit(bb, src, x, y)
     align(bb, src)
     local w, h = src:getWidth(), src:getHeight()
-    local ok = pcall(function() bb:alphablitFrom(src, x, y, 0, 0, w, h) end)
+    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), x, y, 0, 0, w, h) end)
     if not ok then pcall(function() bb:blitFrom(src, x, y, 0, 0, w, h) end) end
 end
 

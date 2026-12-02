@@ -11,6 +11,7 @@
 
 local Blitbuffer = require("ffi/blitbuffer")
 local RenderImage = require("ui/renderimage")
+local Night = require("moonbeautify.render.night")
 local Widget = require("ui/widget/widget")
 local Geom = require("ui/geometry")
 local Color = require("moonbeautify.render.color")
@@ -118,7 +119,7 @@ function Frame:paintTo(bb, x, y)
     pcall(function()
         local src = Deco.render(self.src, self.dimen.w, self.dimen.h, self.focus)
         if not src then return end
-        bb:alphablitFrom(src, x, y, 0, 0, self.dimen.w, self.dimen.h)
+        bb:alphablitFrom(Night.dim(src), x, y, 0, 0, self.dimen.w, self.dimen.h)
     end)
 end
 
