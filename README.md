@@ -6,10 +6,13 @@
 
 全部配置项集中在「设置 → 外观 → 美化 → 月华美化」。界面跟随 KOReader 语言显示简体中文、繁体中文或英文，译文在 `moonbeautify/l10n/`，新增文案要同步补译文（`MOON_SRC=<月读 book.koplugin 目录> luajit tests/run.lua` 会检查）。
 
-当前版本 **0.2.1**。插件入口目录为 `moon-beautify.koplugin`；发布包为 `moon-beautify-0.2.1.zip`。打 `vX.Y.Z` 标签时，包内 `_meta.lua` 写成这个版本号。
+当前版本 **0.3.0**。插件入口目录为 `moon-beautify.koplugin`；发布包为 `moon-beautify-0.3.0.zip`。打 `vX.Y.Z` 标签时，包内 `_meta.lua` 写成这个版本号。
 
-## 0.2.1 更新要点
+## 0.3.0 更新要点
 
+- 新增在线主题：按分类浏览并下载主题市场的主题
+- 锁屏卡片透明度可配置
+- 卡顿修复：选中页签圆章改逐行填充，吧唧动画只刷自身矩形
 - 远程管理的主题页去掉分享，只保留上传、下载和删除
 
 ## 0.2.0 更新要点
@@ -94,7 +97,7 @@
 ## 安装
 
 1. 需要 KOReader **2026.07+** 且已安装月读（book.koplugin）**0.8.0+**；没装或版本太旧时插件只弹提示，不工作
-2. 下载 `moon-beautify-0.2.1.zip` 并解压
+2. 下载 `moon-beautify-0.3.0.zip` 并解压
 3. 把解压出来的 **`moon-beautify.koplugin` 文件夹**整个放进 KOReader 插件目录（与 `book.koplugin` 同级）
 4. 重启月读，在「拓展」页启用 **月华美化**
 5. 首页长按空白处进入编辑态 → 添加 → 选 **吧唧 / 相框** 等组件
