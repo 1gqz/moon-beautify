@@ -30,13 +30,24 @@ assets/
 
 每张图都放在 `assets/` 里。`theme.lua` 里只写 `@assets/文件名`，文件名和压缩包里的文件一一对应，一个都不能少，也不要写压缩包里没有的图。
 
-壁纸两张用 jpg：`wall.jpg`、`wall_desktop.jpg`。其余全部用带透明底的 png。
+壁纸四张（`wall`、`wall_desktop`、`page_frame`、`reader_page`）用不透明的 png，纸面一律是纯平的单色底，不要纹理。其余图标类用带透明底的 png。
+
+## 先说清楚：月读主要跑在墨水屏上
+
+用户的设备大多是 Kindle 和黑白 / 彩色墨水屏，不是手机。墨水屏只有 16 级灰（彩色屏的色彩分辨率还只有 1/3），抖动算法会把花的东西变成颗粒。所以下面这些是硬规矩，比好看优先：
+
+1. **背景必须干净。** 纸面是一块纯平的单色，不要宣纸纹理、水彩渲染、渐变、光晕、噪点。页面底色优先用纯白或接近纯白（`0xFFFFFF`、`0xFBFAF6` 这类），不要把大面积米黄、粉、淡绿当底。
+2. **大块实色要压淡，不要擅自删。** 壁纸里的大色块（红墙、深色天空、色块地面）在黑白屏上是一整块灰，所以天空等背景一律留白；但主题自带的标志性元素（如故宫熊猫的红墙）是用户要的，不能删，改用 `wallpaper_opacity_*` 压淡来兼顾墨水屏。
+3. **线条优先于渲染。** 要线稿、细描边、平涂，少过渡。每张图最多 6 种颜色，颜色之间灰度差至少 40。不要画出绒毛、材质、羽化边这类细碎软边。
+4. **层级靠亮度，不靠色相。** 灰度化以后也要分得开：`card`、`dialog` 比 `page` 亮或等亮并带 `card_line` 线框；`selected`、`track`、`disabled` 比 `page` 至少深 20 个灰度，且三者互相拉开；`ink` ≤ 灰度 40，`faint` ≈ 70，`muted` ≈ 100（对 page 的对比度 ≥ 4.5），`accent` 要比 `muted` 更深（≤ 灰度 90）且饱和，不要用粉、淡绿、淡黄当主色，`border` 与 `ink` 同深。`gold`、`tab_halo` 不能比 page 只浅一点点，对比度 ≥ 3。
+5. **弹窗壁纸只画上下两条横线。** 宿主把 `page_frame.png` 按每个弹窗自身尺寸铺满（`wallpaper_contain_dialog = false`，裁切不留白），弹窗宽高比不同，左右或上下会被裁掉一截，所以不要画竖边、四角饰和人物；只在离上下边约 8% 处画贯穿整宽的细横线加居中小菱形（主题强调色，其余纯白）。阅读页壁纸 `reader_page.png` 画面只放在四角。
+6. **圆章、徽章只用线框 + 单色平涂。** 底色不要用米黄、橙黄这种在黑白屏上与纸同灰度的颜色。
 
 ## 先定颜色
 
 用户给了纸色和主色就用用户的。没给全的，按同一色系补齐，不要留空，不要写 0。
 
-颜色在皮肤里写成整数，例如朱红是 `0xC64A2E`。阅读页背景单独写成 `"#C64A2E"` 这种字符串，色值与皮肤的 page 相同。
+先按上面第 4 条算灰度再定色，别凭感觉。颜色在皮肤里写成整数，例如朱红是 `0xC64A2E`。阅读页背景单独写成 `"#C64A2E"` 这种字符串，色值与皮肤的 page 相同。
 
 要填的颜色：page（纸）、ink（字）、accent（主色）、muted、faint、disabled、gold、cream、track、border、dialog、card、selected、tab_halo。`theme_color` 等于 accent。
 
@@ -45,7 +56,7 @@ assets/
 - `"plain"`：壁纸上直接放书名和封面，没有底。
 - `"clear"`：加一层能透出壁纸的薄白。
 
-壁纸本身已经干净，用 `plain`。壁纸花，字会看不清，用 `clear`。再写一句晚安，放进 `lock_screen_custom_message`。
+壁纸按上面的规矩画，本身都是干净的，用 `plain`。只有用户硬要花的壁纸时才用 `clear`，并提醒用户墨水屏上会糊。再写一句晚安，放进 `lock_screen_custom_message`。
 
 ## theme.lua
 
@@ -63,11 +74,11 @@ return {
   cover = "@assets/tab_home.png",
   parts = {
     { slot = "misc", type = "misc", label = "主题名表面", conf = { skin = {
-      page = 0xF4F0E4, ink = 0x1C1C1C, accent = 0x3E6B45,
-      muted = 0x6E7A68, faint = 0x5C6758, disabled = 0xD5D8CE,
-      gold = 0xE2B340, cream = 0xFFF8EE, track = 0xE4E6D8,
-      border = 0x3E6B45, dialog = 0xFBF8F0, card = 0xF7F3E8,
-      selected = 0xE7F0DC, tab_halo = 0xE2B340,
+      page = 0xFFFFFF, ink = 0x1C1C1C, accent = 0x2A6032,
+      muted = 0x586450, faint = 0x3F4A3C, disabled = 0xA9B09C,
+      gold = 0xC98F1A, cream = 0xFFF8EE, track = 0xC4CBB4,
+      border = 0x1F3A25, dialog = 0xFFFFFF, card = 0xFFFFFF,
+      selected = 0xCFE0BE, tab_halo = 0xD9A93A,
       radius = 999, dialog_radius = 16, tile = "circle",
       progress_height = 10, mark = 0,
       popup_top = 96, popup_bottom = 72, dialog_pad = 96,
@@ -116,10 +127,10 @@ return {
       },
     } } },
     { slot = "chrome", type = "chrome", label = "主题色", conf = {
-      theme_preset = nil, theme_color = 0x3E6B45, color_saturation = "standard",
+      theme_preset = nil, theme_color = 0x2A6032, color_saturation = "standard",
     } },
     { slot = "reader", type = "reader", label = "阅读排版", conf = {
-      background = "#F4F0E4",
+      background = "#FFFFFF",
       h_page_margins = { 48, 48 }, t_page_margin = 16, b_page_margin = 48,
       sync_t_b_page_margins = 0,
     } },
@@ -128,18 +139,18 @@ return {
       wallpaper_topbar = true, wallpaper_tabbar = true,
       wallpaper_tabbar_plain = false, wallpaper_tabbar_translucent = true,
       wallpaper_contain = false, wallpaper_opacity = 30,
-      wallpaper_custom_image = "@assets/wall.jpg",
-      wallpaper_home = true, wallpaper_image_home = "@assets/wall_desktop.jpg",
+      wallpaper_custom_image = "@assets/wall.png",
+      wallpaper_home = true, wallpaper_image_home = "@assets/wall_desktop.png",
       wallpaper_contain_home = false, wallpaper_opacity_home = 90,
-      wallpaper_library = true, wallpaper_image_library = "@assets/wall_desktop.jpg",
+      wallpaper_library = true, wallpaper_image_library = "@assets/wall_desktop.png",
       wallpaper_contain_library = false, wallpaper_opacity_library = 40,
-      wallpaper_store = true, wallpaper_image_store = "@assets/wall_desktop.jpg",
+      wallpaper_store = true, wallpaper_image_store = "@assets/wall_desktop.png",
       wallpaper_contain_store = false, wallpaper_opacity_store = 40,
-      wallpaper_subscribe = true, wallpaper_image_subscribe = "@assets/wall_desktop.jpg",
+      wallpaper_subscribe = true, wallpaper_image_subscribe = "@assets/wall_desktop.png",
       wallpaper_contain_subscribe = false, wallpaper_opacity_subscribe = 40,
-      wallpaper_insight = true, wallpaper_image_insight = "@assets/wall_desktop.jpg",
+      wallpaper_insight = true, wallpaper_image_insight = "@assets/wall_desktop.png",
       wallpaper_contain_insight = false, wallpaper_opacity_insight = 40,
-      wallpaper_settings = true, wallpaper_image_settings = "@assets/wall_desktop.jpg",
+      wallpaper_settings = true, wallpaper_image_settings = "@assets/wall_desktop.png",
       wallpaper_contain_settings = false, wallpaper_opacity_settings = 40,
       wallpaper_image_dialog = "@assets/page_frame.png",
       wallpaper_contain_dialog = true, wallpaper_opacity_dialog = 100,
@@ -148,7 +159,7 @@ return {
     } },
     { slot = "lockscreen", type = "lockscreen", label = "锁屏壁纸", conf = {
       lock_screen = "compose", lock_screen_background = "custom",
-      lock_screen_custom_image = "@assets/wall.jpg",
+      lock_screen_custom_image = "@assets/wall.png",
       lock_screen_component = "current", lock_screen_position = "center-center",
       lock_screen_panel = "plain", lock_screen_wide = true, lock_screen_split = true,
       lock_screen_bill_period = "7d", lock_screen_poster_style = "vertical",
@@ -164,16 +175,16 @@ return {
 
 ## 每张图画什么
 
-用你自己的画图能力生成。提示词里写清主体、纸色和主色。比例用竖图 3:4，或者正方形。需要透明的，先画在品红色 `#FF00FF` 底上，生成后把品红抠成透明。
+用你自己的画图能力生成，提示词里先写上「墨水屏友好：纯平单色背景、细线稿平涂、无纹理无渐变、无大块深色」。提示词里写清主体、纸色和主色。比例用竖图 3:4，或者正方形。需要透明的，先画在品红色 `#FF00FF` 底上，生成后把品红抠成透明。
 
 所有图用同一套角色和同一套颜色。不要中途换画风。
 
 | 文件 | 画面 |
 |---|---|
-| `wall.jpg` | 竖图场景，锁屏用。上半留空，景物放在中下部 |
-| `wall_desktop.jpg` | 同一场景，桌面用，可以比锁屏略满 |
-| `page_frame.png` | 一张纸。纸色是 page，四边是主色的细框，角上可以有很小的装饰 |
-| `reader_page.png` | 阅读用的素纸，只有纸纹，没有框，没有角饰 |
+| `wall.png` | 竖图场景，锁屏用。背景纯白或纯纸色，上半留空，景物只占底部一条带，没有大块实色地面或墙 |
+| `wall_desktop.png` | 同一场景，桌面用，同样的留白，不比锁屏更满 |
+| `page_frame.png` | 一张纸。底是纯平的 page 色，四边是主色的细线框（线宽一致，不要渐变描边），角上只有很小的线稿装饰 |
+| `reader_page.png` | 阅读用的素纸：纯平单色，没有纹理、没有框、没有角饰（角落一个小角色可以，其余留白） |
 | `roof.png` | 一条细横檐，两端翘起。下沿大约五分之一是实心的檐，角色只从这道下沿探出来一点。檐的上方全部透明。不要画成一根粗木头 |
 | `btn_primary.png` | 主按钮牌匾。正中间横条的颜色完全均匀，花纹只留在左右两端 |
 | `btn_normal.png` | 次按钮牌匾，比主按钮淡，中间同样是一条均匀的颜色 |
@@ -207,4 +218,6 @@ return {
 - `theme.lua` 里每个 `@assets/` 名字，在 `assets/` 里都有这个文件。
 - 皮肤颜色没有一处还是示例绿，除非用户要的就是这个绿。
 - 文件里没有函数，没有网络地址，没有本机路径。
+- 墨水屏自检：把四张壁纸转灰度看一眼，大块区域是否都是纯平；任何一块实色深于灰度 150 或占画面超过 15%，重画。
+- 灰度化后 `page`、`card`、`selected`、`track`、`disabled` 是否分得开（相邻至少差 20）。
 - 进度条没有配图。不要另外做旋钮图、书摘图。
