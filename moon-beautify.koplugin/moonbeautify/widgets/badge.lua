@@ -529,13 +529,24 @@ local function tick()
             -- 否则 running 停在 false、所有吧唧动画永久停摆。这里逐个兜住。
             local ok = pcall(compose, w)
             if ok then
-                -- KOReader 的 setDirty(widget, mode, region, dither)：region 必须是 Geom。
-                -- "all" 把顶层窗口标脏（_repaint 只画脏控件，吧唧是嵌入控件，必须靠它被画到），
-                -- Geom 区域把 e-ink 刷新限制在吧唧范围内，整页只重绘缓冲不上屏。
-                -- （region 传非法值会让 _refresh 报错被 pcall 吞掉，脏标记残留导致全屏刷新）
+                -- 只把这一颗贴上屏，再刷它自己的矩形。
+                -- setDirty("all") 会把桌面整页标脏。桌面 paintTo 先等上一帧墨水屏刷完，
+                -- 1072×1448 上整页圆角再画一遍要超过 1 秒，这段时间点按会落到别的位置。
+                -- 桌面不在最上面时不贴（否则盖住弹窗）。合成结果留在 buf 里，桌面下次自己画。
                 local scr = w._screen
                 pcall(function()
-                    UIManager:setDirty("all", "ui", Geom:new{ x = scr.x, y = scr.y, w = scr.w, h = scr.h })
+                    local stack = UIManager._window_stack
+                    local top = stack and stack[#stack]
+                    if not top or not top.widget or top.widget.name ~= "book_desktop" then return end
+                    if not w.buf then return end
+                    local Screen = require("device").screen
+                    -- 不走 paintTo：paintTo 会再调 watch，而本拍 running 还是 false，会把节拍排重。
+                    if Screen.refreshWaitForLast then Screen:refreshWaitForLast() end
+                    alignInverse(Screen.bb, w.buf)
+                    Screen.bb:alphablitFrom(w.buf, scr.x, scr.y, 0, 0, scr.w, scr.h)
+                    UIManager:setDirty(nil, "ui", Geom:new{
+                        x = scr.x, y = scr.y, w = scr.w, h = scr.h,
+                    })
                 end)
             end
         end
