@@ -4,3 +4,5 @@
 .DS_Store
 Thumbs.db
 skills-workspace/
+# 主题包本地改动不入库
+themes/
