@@ -143,6 +143,11 @@ function Settings.entries(desktop)
                     })
                 end,
             } },
+            { title = _("在线主题"), rows = {
+                nav("download", _("在线主题"), _("按分类浏览并下载到本机"), function()
+                    require("moonbeautify.ui.online_themes").open(desktop)
+                end),
+            } },
         }
     end
     return {

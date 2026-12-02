@@ -374,4 +374,23 @@ return {
     ["按尺寸缩放"] = "Scale to fit",
     ["撑满"] = "Fill",
     ["显示文字"] = "Show labels",
+
+    -- 在线主题
+    ["在线主题"] = "Online themes",
+    ["按分类浏览并下载到本机"] = "Browse by category and download",
+    ["全部"] = "All",
+    ["整套"] = "Full themes",
+    ["组件"] = "Widgets",
+    ["正在加载主题列表…"] = "Loading themes…",
+    ["正在刷新主题列表…"] = "Refreshing themes…",
+    ["主题列表加载失败"] = "Couldn't load themes",
+    ["主题列表已更新"] = "Theme list updated",
+    ["暂无在线主题"] = "No themes online",
+    ["已下载"] = "Downloaded",
+    ["预览"] = "Preview",
+    ["应用"] = "Apply",
+    ["重新下载"] = "Download again",
+    ["下载主题"] = "Download theme",
+    ["主题下载失败"] = "Theme download failed",
+    ["已下载到本机：%1"] = "Downloaded: %1",
 }
