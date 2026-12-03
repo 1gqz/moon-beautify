@@ -50,6 +50,23 @@ T.test("theme: 选图器能选的 svg 和图片文件夹都收进主题", functi
     T.ok(saved:find('"@assets/frames"', 1, true), "文件夹应改成 @assets 引用")
 end)
 
+T.test("theme: 热重载在应用中主题的文件变动后自动重新应用", function()
+    local root = T.tmpdir()
+    Theme.setRoot(root)
+    local a, b = T.tmpdir() .. "/a.png", T.tmpdir() .. "/b.png"
+    T.write(a, "A")
+    T.write(b, "B")
+    T.conf.badge_src = a
+    T.ok(Theme.save("H", META))
+    T.ok(Theme.apply("H"))
+    T.write(root .. "/H/assets/a.png", "A2222")
+    T.eq(Theme.syncActive(), false, "未开调试模式不重载")
+    T.conf.debug_mode = true
+    T.eq(Theme.syncActive(), true)
+    T.eq(T.conf.debug_mode, true, "调试开关不被主题冲掉")
+    T.eq(T.conf.theme_stamp, Theme.stamp("H"))
+end)
+
 T.test("theme: 目录不可写时保存失败且旧存档完好", function()
     if T.is_root then return end
     local root = T.tmpdir()

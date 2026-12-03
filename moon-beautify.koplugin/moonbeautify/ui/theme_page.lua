@@ -347,6 +347,23 @@ local function themePageTable(desktop)
                         })
                     end,
                 } },
+                { title = _("调试"), rows = {
+                    function(iw)
+                        local on = Store.conf().debug_mode == true
+                        return Row.widget({
+                            width = iw, icon = "sync", chevron = false,
+                            title = _("调试模式"),
+                            subtitle = on and _("已开启：改动应用中主题的文件后自动重新应用")
+                                or _("已关闭：开启后改主题文件会自动重新应用"),
+                            callback = function()
+                                Store.conf().debug_mode = (not on) or nil
+                                Store.save()
+                                if not on then Theme.watch() end
+                                refreshOverlay(desktop)
+                            end,
+                        })
+                    end,
+                } },
             }
         end,
     }

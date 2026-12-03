@@ -35,10 +35,17 @@ end
 ---@param key string
 ---@param value any nil 表示删掉这个键
 ---@param desktop table|nil
-local function put(key, value, desktop)
+---@param night boolean|nil 写进夜间色表 skin.night
+local function put(key, value, desktop, night)
     local conf = Store.conf()
     local skin = type(conf.skin) == "table" and conf.skin or {}
-    skin[key] = value
+    if night then
+        local tbl = type(skin.night) == "table" and skin.night or {}
+        tbl[key] = value
+        skin.night = next(tbl) ~= nil and tbl or nil
+    else
+        skin[key] = value
+    end
     if next(skin) == nil then skin = nil end
     conf.skin = skin
     Store.save()
@@ -164,10 +171,11 @@ end
 ---@param desktop table|nil
 ---@param key string
 ---@param title string
+---@param night boolean|nil
 ---@return function
-local function colorRow(desktop, key, title)
+local function colorRow(desktop, key, title, night)
     return function(iw)
-        local n = skinOf()[key]
+        local n = night and (skinOf().night or {})[key] or (not night and skinOf()[key])
         local hex = type(n) == "number" and string.format("%06X", n % 0x1000000) or ""
         return Row.widget({
             width = iw, title = title,
@@ -181,7 +189,7 @@ local function colorRow(desktop, key, title)
                     title = title,
                     fields = { { label = _("颜色（6 位十六进制）"), text = hex, hint = "C64A2E" } },
                     actions = hex ~= "" and { { text = _("清除"), callback = function()
-                        put(key, nil, desktop)
+                        put(key, nil, desktop, night)
                     end } } or nil,
                     validate = function(text)
                         local raw = tostring(text or ""):gsub("^#", ""):gsub("%s", "")
@@ -194,7 +202,7 @@ local function colorRow(desktop, key, title)
                     end,
                     callback = function(text)
                         local raw = tostring(text or ""):gsub("^#", ""):gsub("%s", "")
-                        put(key, raw == "" and nil or tonumber(raw, 16), desktop)
+                        put(key, raw == "" and nil or tonumber(raw, 16), desktop, night)
                     end,
                 }:show()
                 return false
@@ -240,6 +248,22 @@ end
 
 ---@param desktop table|nil
 ---@return table[]
+local PALETTE = {
+    { "page", _("页面底色") }, { "ink", _("文字") }, { "accent", _("强调色") },
+    { "muted", _("次要文字") }, { "faint", _("弱化文字") }, { "disabled", _("禁用") },
+    { "gold", _("金色描边（按钮、卡片内线、输入框）") }, { "cream", _("米色底（次按钮、输入框）") }, { "track", _("进度条底") },
+    { "border", _("描边") }, { "dialog", _("弹窗底色") }, { "card", _("卡片底色") },
+    { "selected", _("选中底色") },
+}
+
+local function paletteRows(desktop, night)
+    local rows = {}
+    for i, item in ipairs(PALETTE) do
+        rows[i] = colorRow(desktop, item[1], item[2], night)
+    end
+    return rows
+end
+
 local function sections(desktop)
     local skin = skinOf()
     local tab = skin.tab == "roof" and "roof" or skin.tab == "fill" and "fill" or "off"
@@ -303,6 +327,8 @@ local function sections(desktop)
             imageRow(desktop, "pager_next", _("下一页")),
             imageRow(desktop, "pager_next_off", _("下一页禁用")),
         } },
+        { title = _("配色"), icon = "palette", hint = _("白天色，没设的沿用当前界面风格"), rows = paletteRows(desktop, false) },
+        { title = _("夜间配色"), icon = "dark_mode", hint = _("夜间覆盖白天色，含强调色（即夜间主题色）；没写的沿用白天色"), rows = paletteRows(desktop, true) },
         { title = _("开关"), icon = "toggle_on", hint = _("胶囊、滑块、勾选和描边"), rows = toggles },
     }
 end

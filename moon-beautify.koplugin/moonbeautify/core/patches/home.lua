@@ -88,8 +88,13 @@ function M.install()
     if Base._beautify then return end
     Base._beautify = true
 
+    if Store.conf().debug_mode then
+        pcall(function() require("moonbeautify.themes.theme").watch() end)
+    end
+
     local origBuild = Base.build
     Base.build = function(self, ctx, opts)
+        pcall(function() require("moonbeautify.themes.theme").syncActive() end)
         -- 内边距：把组件按缩小后的宽高建出来，槽位本身保持原尺寸，
         -- decorate 里再居中放回去——背景 / 边框 / 花边仍铺满整槽。
         local build_opts = opts

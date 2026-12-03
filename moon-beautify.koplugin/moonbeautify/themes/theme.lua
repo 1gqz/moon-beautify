@@ -47,6 +47,8 @@ local LOCAL_KEYS = {
     active_theme = true,
     theme_author = true,   -- 保存主题时记住的作者，本机偏好
     theme_last_name = true, -- 上次保存/应用的主题名，保存框预填
+    debug_mode = true,      -- 调试模式：开启后主题文件变动自动重新应用
+    theme_stamp = true,     -- 应用时主题文件的指纹，热重载靠它判断是否变动
 }
 for k in pairs(Parts.LOCAL_KEYS) do LOCAL_KEYS[k] = true end
 
@@ -836,9 +838,66 @@ function Theme.apply(name)
     end
     conf.active_theme = safe
     conf.theme_last_name = safe
+    conf.theme_stamp = Theme.stamp(safe)
     Store.save()
     note("moonbeautify theme applied", safe)
     return true
+end
+
+--- 主题文件指纹：theme.lua 与 assets 里每个文件的修改时间和大小
+---@param name string
+---@return string|nil
+function Theme.stamp(name)
+    local dir = Theme.dir(name)
+    if not dir then return nil end
+    local function one(path)
+        local a = lfs.attributes(path)
+        return a and (a.modification .. ":" .. a.size) or "-"
+    end
+    local out = { one(dir .. "/theme.lua") }
+    for _i, f in ipairs(Fs.list(dir .. "/assets")) do
+        out[#out + 1] = f .. "=" .. one(dir .. "/assets/" .. f)
+    end
+    return table.concat(out, "|")
+end
+
+local last_check = 0
+
+--- 热重载（需开启调试模式）：应用中主题的文件有改动就自动重新应用。返回是否重新应用了
+---@param force boolean|nil 忽略节流和指纹比较
+---@return boolean reloaded
+function Theme.syncActive(force, unthrottled)
+    local conf = Store.conf()
+    local active = conf.active_theme
+    if not active or not (force or conf.debug_mode) then return false end
+    local now = os.time()
+    if not force and not unthrottled and now - last_check < 1 then return false end
+    last_check = now
+    local stamp = Theme.stamp(active)
+    if not stamp or (not force and stamp == conf.theme_stamp) then return false end
+    HASH_CACHE = {}
+    return Theme.apply(active) == true
+end
+
+local watching = false
+
+--- 调试模式下每 2 秒查一次主题文件，不依赖停在哪个页面；变了就重新应用并整屏重画
+function Theme.watch()
+    if watching then return end
+    watching = true
+    local UIManager = require("ui/uimanager")
+    local function tick()
+        if not Store.conf().debug_mode then watching = false return end
+        local ok, reloaded = pcall(Theme.syncActive, false, true)
+        if ok and reloaded then
+            pcall(function() require("moonbeautify.render.bg").clear() end)
+            pcall(function() require("moonbeautify.render.deco").clear() end)
+            pcall(function() require("features.wallpaper").invalidate() end)
+            UIManager:setDirty("all", "ui")
+        end
+        UIManager:scheduleIn(2, tick)
+    end
+    UIManager:scheduleIn(2, tick)
 end
 
 --- 一套主题的部件列表（v2 直接读 parts；v1 从 conf 现场拆分）
