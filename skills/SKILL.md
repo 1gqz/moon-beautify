@@ -30,7 +30,7 @@ assets/
 
 每张图都放在 `assets/` 里。`theme.lua` 里只写 `@assets/文件名`，文件名和压缩包里的文件一一对应，一个都不能少，也不要写压缩包里没有的图。
 
-壁纸里 `wall`、`page_frame` 用不透明的 png，纸面一律是纯平的单色底，不要纹理。`wall_desktop`、`reader_page` 是叠在页面上的，纸面的白底要抠成透明（只留景物和线框），这样才能跟着页面底色走。其余图标类用带透明底的 png。
+壁纸里 `wall.png` 用不透明的 png，纸面一律是纯平的单色底，不要纹理。`wall_desktop`、`reader_page`、`wall_dialog` 是叠在页面上的，纸面的白底要抠成透明（只留景物），这样才能跟着页面底色走。不要给这四张画闭合边框。其余图标类用带透明底的 png。
 
 ## 先说清楚：月读主要跑在墨水屏上
 
@@ -40,7 +40,7 @@ assets/
 2. **大块实色要压淡，不要擅自删。** 壁纸里的大色块（红墙、深色天空、色块地面）在黑白屏上是一整块灰，所以天空等背景一律留白；但主题自带的标志性元素（如故宫熊猫的红墙）是用户要的，不能删，改用 `wallpaper_opacity_*` 压淡来兼顾墨水屏。
 3. **线条优先于渲染。** 要线稿、细描边、平涂，少过渡。每张图最多 6 种颜色，颜色之间灰度差至少 40。不要画出绒毛、材质、羽化边这类细碎软边。
 4. **层级靠亮度，不靠色相。** 灰度化以后也要分得开：`card`、`dialog` 比 `page` 亮或等亮并带 `card_line` 线框；`selected`、`track`、`disabled` 比 `page` 至少深 20 个灰度，且三者互相拉开；`ink` ≤ 灰度 40，`faint` ≈ 70，`muted` ≈ 100（对 page 的对比度 ≥ 4.5），`accent` 要比 `muted` 更深（≤ 灰度 90）且饱和，不要用粉、淡绿、淡黄当主色，`border` 与 `ink` 同深。`gold`、`tab_halo` 不能比 page 只浅一点点，对比度 ≥ 3。
-5. **弹窗壁纸只画上下两条横线。** 宿主把 `page_frame.png` 按每个弹窗自身尺寸铺满（`wallpaper_contain_dialog = false`，裁切不留白），弹窗宽高比不同，左右或上下会被裁掉一截，所以不要画竖边、四角饰和人物；只在离上下边约 8% 处画贯穿整宽的细横线加居中小菱形（主题强调色，其余纯白）。阅读页壁纸 `reader_page.png` 画面只放在四角。
+5. **壁纸不要画边框。** 宿主把壁纸按屏幕等比缩放后居中：铺满会裁掉多余的两边，缩进则有一边贴不到屏幕。边框、横线、四角饰画死在一张图里，换一个宽高比就会断边，或者整圈缩在屏幕中间。桌面、阅读页、弹窗都只放一个角色，站在角落或底部一条，其余留白并抠透明。弹窗用 `wall_dialog.png`，`wallpaper_contain_dialog = true`，角色保持完整。圆形象框、按钮牌匾、提示牌是控件切片，可以有细边，那不是壁纸。
 6. **圆章、徽章只用线框 + 单色平涂。** 底色不要用米黄、橙黄这种在黑白屏上与纸同灰度的颜色。
 
 ## 先定颜色
@@ -81,7 +81,7 @@ return {
       selected = 0xCFE0BE, tab_halo = 0xD9A93A,
       radius = 999, dialog_radius = 16, tile = "circle",
       progress_height = 10, mark = 0,
-      popup_top = 96, popup_bottom = 72, dialog_pad = 96,
+      popup_top = 96, popup_bottom = 72, dialog_pad = 24,
       roof_pad = 24, roof_overlap = 22, toast_pad = 12,
       card_line = true, switch = true, slider = true, marks = true,
       title = "ink",
@@ -149,8 +149,8 @@ return {
       wallpaper_contain_insight = false, wallpaper_opacity_insight = 40,
       wallpaper_settings = true, wallpaper_image_settings = "@assets/wall_desktop.png",
       wallpaper_contain_settings = false, wallpaper_opacity_settings = 40,
-      wallpaper_image_dialog = "@assets/page_frame.png",
-      wallpaper_contain_dialog = true, wallpaper_opacity_dialog = 100,
+      wallpaper_image_dialog = "@assets/wall_dialog.png",
+      wallpaper_contain_dialog = true, wallpaper_opacity_dialog = 90,
       wallpaper_reader = true, wallpaper_image_reader = "@assets/reader_page.png",
       wallpaper_contain_reader = true, wallpaper_opacity_reader = 40,
     } },
@@ -180,8 +180,8 @@ return {
 |---|---|
 | `wall.png` | 竖图场景，锁屏用。背景纯白或纯纸色，上半留空，景物只占底部一条带，没有大块实色地面或墙 |
 | `wall_desktop.png` | 同一场景，桌面用，同样的留白，不比锁屏更满。白底抠成透明，只留景物 |
-| `page_frame.png` | 一张纸。底是纯平的 page 色，四边是主色的细线框（线宽一致，不要渐变描边），角上只有很小的线稿装饰 |
-| `reader_page.png` | 阅读用的素纸：纯平单色，没有纹理、没有框、没有角饰（角落一个小角色可以，其余留白）。白底抠成透明 |
+| `wall_dialog.png` | 弹窗用。另一个姿势的角色，放在一个角落，其余留白。不要边框、横线、四角饰。白底抠成透明 |
+| `reader_page.png` | 阅读用。另一个姿势的角色，放在一个角落，其余留白。不要边框、横线、四角饰。白底抠成透明 |
 | `roof.png` | 一条细横檐，两端翘起。下沿大约五分之一是实心的檐，角色只从这道下沿探出来一点。檐的上方全部透明。不要画成一根粗木头 |
 | `btn_primary.png` | 主按钮牌匾。正中间横条的颜色完全均匀，花纹只留在左右两端 |
 | `btn_normal.png` | 次按钮牌匾，比主按钮淡，中间同样是一条均匀的颜色 |
@@ -215,6 +215,6 @@ return {
 - `theme.lua` 里每个 `@assets/` 名字，在 `assets/` 里都有这个文件。
 - 皮肤颜色没有一处还是示例绿，除非用户要的就是这个绿。
 - 文件里没有函数，没有网络地址，没有本机路径。
-- 墨水屏自检：把四张壁纸转灰度看一眼，大块区域是否都是纯平；任何一块实色深于灰度 150 或占画面超过 15%，重画。
+- 墨水屏自检：把四张壁纸转灰度看一眼，大块区域是否都是纯平；任何一块实色深于灰度 150 或占画面超过 15%，重画。四张里都没有闭合边框。
 - 灰度化后 `page`、`card`、`selected`、`track`、`disabled` 是否分得开（相邻至少差 20）。
 - 进度条没有配图。不要另外做旋钮图、书摘图。
