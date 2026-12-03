@@ -71,7 +71,22 @@ function Store.conf()
     return conf
 end
 
-local night_src, night_merged
+local night_src, night_merged, night_flip
+
+local COLOR_KEYS = {
+    "page", "ink", "accent", "muted", "faint", "disabled", "gold", "cream",
+    "track", "border", "dialog", "card", "selected", "tab_halo",
+}
+
+--- 夜间有两种画法：月读桌面自己画夜间色，屏幕不反色；阅读器里屏幕被 KOReader 整体反色（硬件夜间），
+--- 画上去的颜色会再反一次（红变青），所以彩色要先反一遍才能显示成想要的夜间色。
+---@return boolean night
+---@return boolean flip
+local function night_state()
+    if require("utils.night").on() then return true, false end
+    if require("moonbeautify.render.night").hardware() then return true, true end
+    return false, false
+end
 
 --- 当前昼夜的控件皮肤：夜间把 skin.night 里的颜色盖到白天色上；没有皮肤返回 nil。
 --- 所有读皮肤的地方都走这里，别直接读 conf.skin，否则夜间还是白天色。
@@ -79,15 +94,22 @@ local night_src, night_merged
 function Store.skin()
     local value = Store.conf().skin
     if type(value) ~= "table" or next(value) == nil then return nil end
-    local night = value.night
-    if type(night) ~= "table" or not require("utils.night").on() then return value end
-    if night_src ~= value or night_merged == nil then
+    local night, flip = night_state()
+    if not night then return value end
+    local over = type(value.night) == "table" and value.night or {}
+    if night_src ~= value or night_merged == nil or night_flip ~= flip then
         local merged = {}
         for key, item in pairs(value) do merged[key] = item end
-        for key, item in pairs(night) do
+        for key, item in pairs(over) do
             if type(item) == "number" then merged[key] = item end
         end
-        night_src, night_merged = value, merged
+        if flip then
+            for _i, key in ipairs(COLOR_KEYS) do
+                local c = merged[key]
+                if type(c) == "number" and c > 0xFF then merged[key] = 0xFFFFFF - c end
+            end
+        end
+        night_src, night_merged, night_flip = value, merged, flip
     end
     return night_merged
 end

@@ -96,6 +96,7 @@ end
 
 --- 软件夜间屏幕带 inverse。缓存图没跟上时，整页背景的 alphablit 退回 Lua，切一页要数秒。
 local function alignInverse(dest, src)
+    if Night.hardware() then return end   -- 反色屏幕上图由 Night.dim 先反一遍，交给 blit 再反回来
     if not (dest.getInverse and src.setInverse and src.invertRect) then return end
     if dest:getInverse() == src:getInverse() then return end
     src:invertRect(0, 0, src:getWidth(), src:getHeight())

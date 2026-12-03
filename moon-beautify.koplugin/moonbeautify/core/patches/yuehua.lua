@@ -212,6 +212,7 @@ local function hook_theme()
 end
 
 local function align(bb, src)
+    if Night.hardware() then return end   -- 反色屏幕上图由 Night.dim 先反一遍，交给 blit 再反回来
     if bb.getInverse and src.getInverse and src.setInverse and src.invertRect
         and bb:getInverse() ~= src:getInverse() then
         src:invertRect(0, 0, src:getWidth(), src:getHeight())
@@ -341,7 +342,8 @@ local function hook_dialog()
             local bw, bh = self.box_w, self.box_h
             local frame = type(path) == "string" and Slice.frame(image(path), path, bw, bh)
             if frame then
-                pcall(blit, bb, frame, x, y)
+                -- 次按钮牌匾是浅米色，夜间字也是浅色，要压得更深字才读得出来
+                Night.with(plaque == "normal" and 0.3 or nil, function() blit(bb, frame, x, y) end)
                 local child = self[1]
                 if child and child.paintTo then
                     local cs = child:getSize()
@@ -776,6 +778,11 @@ local function hook_input()
             if box and box.text_widget then box = box.text_widget end
             if not box or not box._updateLayout then return end
             box.bgcolor = Theme.color(bg)
+            -- 夜间字段底是深色，输入的字要改浅，不然黑字看不见
+            local ok_n, host_night = pcall(function() return require("utils.night").on() end)
+            if ok_n and host_night then
+                box.fgcolor = Theme.color(num("cream_ink") or 0xF5EBD8)
+            end
             box:_updateLayout()
         end
     end
@@ -1088,6 +1095,130 @@ function hook_button()
     end
 end
 
+--- 夜间书封右上角「已读」：月读的字形检测按白字算，夜间缎带是浅色，会把整块菱形当成字。
+--- 这里只改字形检测，配色仍和月读其他角标一致。白天走月读原版。
+local function hook_ribbon()
+    local ok, Book = pcall(require, "ui.widgets.book")
+    if not ok or type(Book) ~= "table" or Book._yuehua_ribbon then return end
+    Book._yuehua_ribbon = true
+    local Text = require("ui.themes.widgets.text")
+    local gt = require("gettext")
+    local orig = Book.readRibbon
+    local K = 0.70710678
+
+    local function rotatedInk(ribbon)
+        local ts = ribbon.text:getSize()
+        local src = Blitbuffer.new(ts.w, ts.h)
+        src:fill(Blitbuffer.COLOR_BLACK)
+        local white = Text.line("caption", gt("已读"), { color = Blitbuffer.COLOR_WHITE })
+        white:paintTo(src, 0, 0)
+        white:free()
+        local function inked(px, py) return src:getPixel(px, py):getColor8().a > 128 end
+        local x0, y0, x1, y1 = ts.w, ts.h, -1, -1
+        for j = 0, ts.h - 1 do
+            for i = 0, ts.w - 1 do
+                if inked(i, j) then
+                    x0, y0 = math.min(x0, i), math.min(y0, j)
+                    x1, y1 = math.max(x1, i), math.max(y1, j)
+                end
+            end
+        end
+        if x1 < x0 then src:free() return {} end
+        local sw, sh = x1 - x0 + 1, y1 - y0 + 1
+        local dw = math.ceil((sw + sh) * K)
+        local size, band = ribbon.dimen.w, ribbon.band
+        local ox = math.floor(size / 2 + band / 4 - dw / 2)
+        local oy = math.floor(size / 2 - band / 4 - dw / 2)
+        local scx, scy, dcx = (sw - 1) / 2, (sh - 1) / 2, (dw - 1) / 2
+        local dots = {}
+        for j = 0, dw - 1 do
+            for i = 0, dw - 1 do
+                local fx, fy = i - dcx, j - dcx
+                local sx = math.floor(fx * K + fy * K + scx + 0.5) + x0
+                local sy = math.floor(-fx * K + fy * K + scy + 0.5) + y0
+                if sx >= x0 and sy >= y0 and sx < x0 + sw and sy < y0 + sh and inked(sx, sy) then
+                    dots[#dots + 1], dots[#dots + 2] = ox + i, oy + j
+                end
+            end
+        end
+        src:free()
+        return dots
+    end
+
+    function Book.readRibbon(cw)
+        local ribbon = orig(cw)
+        local orig_paint = ribbon.paintTo
+        function ribbon:paintTo(bb, x, y)
+            if not require("utils.night").on() then return orig_paint(self, bb, x, y) end
+            if not self.night_dots then self.night_dots = rotatedInk(self) end
+            local colors = Theme.current().color
+            local ink = Blitbuffer.Color8(colors.ink)
+            local size, band = self.dimen.w, self.band
+            for dy = 0, size - 1 do
+                local x1 = math.min(dy + band, size)
+                if x1 > dy then bb:paintRect(x + dy, y + dy, x1 - dy, 1, ink) end
+            end
+            local paper = Blitbuffer.Color8(colors.page)
+            local dots = self.night_dots
+            for i = 1, #dots, 2 do
+                bb:setPixelClamped(x + dots[i], y + dots[i + 1], paper)
+            end
+        end
+        return ribbon
+    end
+end
+
+--- 夜间 HTML 正文：MuPDF 画的是白纸黑字。夜间把黑字翻成浅色，纸白保持白色（透明叠加时月读会跳过它，露出下面的底）。
+--- 挂在 KOReader 的 HtmlBoxWidget 上：月读的 Html 控件、查词、更新说明都经过它。
+local function hook_html()
+    local ok, Box = pcall(require, "ui/widget/htmlboxwidget")
+    if not ok or type(Box) ~= "table" or Box._yuehua_night then return end
+    Box._yuehua_night = true
+    local ffi = require("ffi")
+    local night_bbs = setmetatable({}, { __mode = "k" })
+
+    local function invertInk(bb)
+        local kind = bb:getType()
+        local bpp = kind == Blitbuffer.TYPE_BBRGB32 and 4 or kind == Blitbuffer.TYPE_BBRGB24 and 3
+            or kind == Blitbuffer.TYPE_BB8 and 1 or nil
+        if not bpp then return false end
+        local data = ffi.cast("uint8_t*", bb.data)
+        local stride = tonumber(bb.stride)
+        local nch = bpp == 1 and 1 or 3
+        for y = 0, bb:getHeight() - 1 do
+            local row = y * stride
+            for x = 0, bb:getWidth() - 1 do
+                local i = row + x * bpp
+                local paper = true
+                for c = 0, nch - 1 do
+                    if data[i + c] < 0xF0 then paper = false end
+                end
+                if not paper then
+                    for c = 0, nch - 1 do
+                        -- 反相后压到纸白阈值以下，浅字才不会被当成纸
+                        data[i + c] = math.floor((255 - data[i + c]) * 0.9)
+                    end
+                end
+            end
+        end
+        return true
+    end
+
+    local orig = Box._render
+    function Box:_render(...)
+        local on_ok, on = pcall(function() return require("utils.night").on() end)
+        on = on_ok and on or false
+        -- 缓存的位图昼夜不对就丢掉重画
+        if self.bb and (night_bbs[self.bb] == true) ~= on and self.freeBb then self:freeBb() end
+        local result = orig(self, ...)
+        local bb = self.bb
+        if on and bb and night_bbs[bb] == nil then
+            night_bbs[bb] = invertInk(bb) and true or false
+        end
+        return result
+    end
+end
+
 function M.install()
     hook_theme()
     hook_text()
@@ -1096,6 +1227,8 @@ function M.install()
     hook_input()
     hook_switch()
     hook_marks()
+    hook_ribbon()
+    hook_html()
 end
 
 return M

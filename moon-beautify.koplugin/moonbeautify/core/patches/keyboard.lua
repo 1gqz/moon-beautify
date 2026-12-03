@@ -21,12 +21,37 @@ local Store = require("moonbeautify.core.store")
 local Blitbuffer = require("ffi/blitbuffer")
 local RenderImage = require("ui/renderimage")
 local Night = require("moonbeautify.render.night")
+
+local function hostNight()
+    local ok, mod = pcall(require, "utils.night")
+    return ok and type(mod) == "table" and mod.on() or false
+end
+
+local function lightenLabels(root)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local light = Blitbuffer.ColorRGB32(0xF5, 0xEB, 0xD8, 0xFF)
+    local saved = {}
+    local function walk(node, depth)
+        if type(node) ~= "table" or depth > 6 then return end
+        -- TextWidget 的黑字是类默认值，实例上没有字段，所以不能用 rawget 判断
+        if type(node.fgcolor) == "cdata" and node.text ~= nil then
+            saved[#saved + 1] = { node, rawget(node, "fgcolor") }
+            node.fgcolor = light
+        end
+        for _, child in ipairs(node) do walk(child, depth + 1) end
+    end
+    walk(root, 0)
+    return function()
+        for _, e in ipairs(saved) do e[1].fgcolor = e[2] end
+    end
+end
 local stamp = require("moonbeautify.render.bg").stamp
 
 local M = {}
 local mascot_cache = {}
 
 local function align(bb, src)
+    if Night.hardware() then return end   -- 反色屏幕上图由 Night.dim 先反一遍，交给 blit 再反回来
     if bb.getInverse and src.getInverse and src.setInverse and src.invertRect
         and bb:getInverse() ~= src:getInverse() then
         src:invertRect(0, 0, src:getWidth(), src:getHeight())
@@ -174,7 +199,9 @@ function M.install()
                 if d and w == d.w and h == d.h then
                     if hasBg(item) then
                         pcall(function()
-                            Bg.layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, px, py)
+                            Night.swap(function()
+                                Bg.layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, px, py)
+                            end)
                         end)
                     else
                         origPaint(bb, px, py, w, h, color, setter)
@@ -186,7 +213,9 @@ function M.install()
                             local r = cell and cell.dimen
                             if r and r.w and r.w > 0 and r.h and r.h > 0 then
                                 pcall(function()
-                                    Bg.layer(nav_src, r.w, r.h, nil, nil, nav_focus, nil, true):paintTo(bb, r.x, r.y)
+                                    Night.swap(function()
+                                        Bg.layer(nav_src, r.w, r.h, nil, nil, nav_focus, nil, true):paintTo(bb, r.x, r.y)
+                                    end)
                                 end)
                             end
                         end
@@ -224,7 +253,21 @@ function M.install()
                     return function(_, ...) return v(bb, ...) end
                 end,
             })
-            orig(self, proxy, x, y)
+            -- 夜间候选字原本是黑字，压在深色条上看不见
+            local fixed = {}
+            if hostNight() then
+                local light = require("ffi/blitbuffer").ColorRGB32(0xF5, 0xEB, 0xD8, 0xFF)
+                for _i, cell in ipairs(self.cells or {}) do
+                    local fg = cell.fg
+                    if type(fg) == "cdata" and fg:getColor8().a < 0x40 then
+                        fixed[#fixed + 1] = { cell, fg }
+                        cell.fg = light
+                    end
+                end
+            end
+            local painted, perr = pcall(orig, self, proxy, x, y)
+            for _i, e in ipairs(fixed) do e[1].fg = e[2] end
+            if not painted then error(perr, 0) end
             local mascot = item and item.mascot
             if type(mascot) == "string" and mascot ~= "" then
                 pcall(paintInSlack, bb, self, mascot)
@@ -277,9 +320,11 @@ function M.install()
                     -- 只在键盘已经贴到底边时铺。y 还在屏幕上半，说明这次绘制坐标是窗口原点，铺上去会盖住弹窗。
                     if hasBg(item) and w and h and w > 0 and h > 0 and screen_h > 0 and y >= screen_h - h - 32 then
                         pcall(function()
-                            require("moonbeautify.render.bg").layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, x, y)
+                            Night.swap(function()
+                                require("moonbeautify.render.bg").layer(item.src, w, h, nil, nil, item.focus):paintTo(bb, x, y)
+                            end)
                             local veil = tonumber(item.veil) or 0
-                            if veil > 0 then bb:lightenRect(x, y, w, h, veil / 100) end
+                            if veil > 0 and not hostNight() then bb:lightenRect(x, y, w, h, veil / 100) end
                         end)
                     end
                     return orig_paint(widget, bb, x, y)
@@ -313,21 +358,26 @@ function M.install()
                                 if (skin or alpha > 0) and type(bg) == "cdata" and d and d.w > 0 and d.h > 0 then
                                     if skin then
                                         pcall(function()
-                                            require("moonbeautify.render.bg").layer(
-                                                skin.src, d.w, d.h, nil, nil, skin.focus, nil, true
-                                            ):paintTo(bb, fx, fy)
+                                            Night.swap(function()
+                                                require("moonbeautify.render.bg").layer(
+                                                    skin.src, d.w, d.h, nil, nil, skin.focus, nil, true
+                                                ):paintTo(bb, fx, fy)
+                                            end)
                                         end)
                                     end
                                     if alpha > 0 then
                                         local white = (100 - alpha) / 100 * 0.4
-                                        if white > 0 then
+                                        if white > 0 and not hostNight() then
                                             pcall(function() bb:lightenRect(fx, fy, d.w, d.h, white) end)
                                         end
                                     end
                                     -- 关白底。不画内边框：格子线由主题底图和键皮负责。
                                     local saved_bg = bg
                                     widget.background = false
+                                    -- 夜间键皮变深，键帽字（系统画黑色）要改成浅色
+                                    local restore = hostNight() and lightenLabels(widget) or nil
                                     local ok, err = pcall(orig_frame_paint, widget, bb, fx, fy)
+                                    if restore then restore() end
                                     widget.background = saved_bg
                                     if not ok then error(err) end
                                 else

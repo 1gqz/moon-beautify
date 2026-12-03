@@ -38,6 +38,7 @@ local function pxOf(value)
 end
 
 local function align(bb, src)
+    if Night.hardware() then return end   -- 反色屏幕上图由 Night.dim 先反一遍，交给 blit 再反回来
     if not (bb.getInverse and src.getInverse and src.setInverse and src.invertRect) then return end
     if bb:getInverse() == src:getInverse() then return end
     src:invertRect(0, 0, src:getWidth(), src:getHeight())
@@ -171,20 +172,29 @@ local function paint_cover(bb, path, x, y, width, height, edge)
     blit(bb, cover, dx, cy)
 end
 
+local function paint_spec(self, spec, bb, x, y)
+    local w, h = self.box_w, self.box_h
+    if spec.bg and type(w) == "number" then
+        local frame = frame_for(spec.bg, w, h, false, spec.knot and 0.50 or nil)
+        if frame then
+            blit(bb, frame, x, y)
+            paint_child(self, bb, x, y)
+        end
+    end
+    if spec.top then paint_cover(bb, spec.top, x, y, w, h, "top") end
+    if spec.bottom then paint_cover(bb, spec.bottom, x, y, w, h, "bottom") end
+    if spec.knot then paint_knot(bb, spec.knot, x, y, w, h) end
+end
+
+
 local function paint_box(self, bb, x, y)
     local spec = self._chrome
     if type(spec) == "table" then
-        local w, h = self.box_w, self.box_h
-        if spec.bg and type(w) == "number" then
-            local frame = frame_for(spec.bg, w, h, false, spec.knot and 0.50 or nil)
-            if frame then
-                blit(bb, frame, x, y)
-                paint_child(self, bb, x, y)
-            end
+        if spec.kind == "toast" then
+            Night.swap(function() paint_spec(self, spec, bb, x, y) end)
+        else
+            paint_spec(self, spec, bb, x, y)
         end
-        if spec.top then paint_cover(bb, spec.top, x, y, w, h, "top") end
-        if spec.bottom then paint_cover(bb, spec.bottom, x, y, w, h, "bottom") end
-        if spec.knot then paint_knot(bb, spec.knot, x, y, w, h) end
     end
     if self._input_bg and type(self.box_w) == "number" then
         local frame = frame_for(self._input_bg, self.box_w, self.box_h, false)
@@ -229,7 +239,7 @@ local function specOf(kind)
     local knot = pathOf(value[kind .. "_knot"])
     local pad = pxOf(value[kind .. "_pad"])
     if not bg and not top and not bottom and not knot and pad <= 0 then return nil end
-    return { bg = bg, top = top, bottom = bottom, knot = knot, pad = pad, own = bg or top or bottom or knot }
+    return { kind = kind, bg = bg, top = top, bottom = bottom, knot = knot, pad = pad, own = bg or top or bottom or knot }
 end
 
 --- 提示有自己的牌匾时，按文字收成一块，字居中，底透出牌匾。

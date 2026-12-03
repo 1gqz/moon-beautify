@@ -68,6 +68,7 @@ local function frame_for(path, width, height)
 end
 
 local function align(bb, src)
+    if Night.hardware() then return end   -- 反色屏幕上图由 Night.dim 先反一遍，交给 blit 再反回来
     if bb.getInverse and src.getInverse and src.setInverse and src.invertRect
         and bb:getInverse() ~= src:getInverse() then
         src:invertRect(0, 0, src:getWidth(), src:getHeight())
