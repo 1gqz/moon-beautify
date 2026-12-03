@@ -129,6 +129,37 @@ function Online.installedName(item)
     return name
 end
 
+--- 版本号逐段按数字比较，缺的段当 0；任一边不是点分数字时返回 nil。
+---@param a string
+---@param b string
+---@return integer|nil -1 / 0 / 1
+function Online.compareVersion(a, b)
+    local function parts(v)
+        if type(v) ~= "string" or not v:match("^%s*v?%d+[%.%d]*%s*$") then return nil end
+        local out = {}
+        for n in v:gmatch("%d+") do out[#out + 1] = tonumber(n) end
+        return out
+    end
+    local pa, pb = parts(a), parts(b)
+    if not pa or not pb then return nil end
+    for i = 1, math.max(#pa, #pb) do
+        local x, y = pa[i] or 0, pb[i] or 0
+        if x ~= y then return x < y and -1 or 1 end
+    end
+    return 0
+end
+
+--- 商店里的版本比本机已下载的新时返回 true。
+---@param item table|nil
+---@param installed string|nil Online.installedName 的结果
+---@return boolean
+function Online.hasUpdate(item, installed)
+    if type(item) ~= "table" or not installed then return false end
+    local meta = require("moonbeautify.themes.theme").meta(installed)
+    if not meta then return false end
+    return Online.compareVersion(meta.pack_version, item.pack_version) == -1
+end
+
 ---@param done fun(items: table[]|nil, err: string|nil)
 ---@return { cancel: fun() }
 local function requestAllPages(done)

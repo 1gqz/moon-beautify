@@ -33,6 +33,7 @@ end
 local function statusText(item)
     local name = Online.installedName(item)
     if not name then return item.size_label or "" end
+    if Online.hasUpdate(item, name) then return _("可更新") end
     if Store.conf().active_theme == name then return _("应用中") end
     return _("已下载")
 end
@@ -147,19 +148,26 @@ end
 ---@param name string
 ---@param on_updated fun()
 local function askInstalled(desktop, item, name, on_updated)
-    local items = {
+    local items = {}
+    if Online.hasUpdate(item, name) then
+        items[#items + 1] = { text = T(_("更新到 v%1"), item.pack_version), callback = function()
+            downloadTheme(desktop, item, on_updated)
+        end }
+    end
+    items[#items + 1] =
         { text = _("预览"), callback = function()
             Overlay.push(desktop, require("moonbeautify.ui.theme_preview").page(desktop, name))
-        end },
-    }
+        end }
     if Store.conf().active_theme ~= name then
         items[#items + 1] = { text = _("应用"), callback = function()
             applyTheme(desktop, name, on_updated)
         end }
     end
-    items[#items + 1] = { text = _("重新下载"), callback = function()
-        downloadTheme(desktop, item, on_updated)
-    end }
+    if not Online.hasUpdate(item, name) then
+        items[#items + 1] = { text = _("重新下载"), callback = function()
+            downloadTheme(desktop, item, on_updated)
+        end }
+    end
     items[#items + 1] = { text = _("删除"), callback = function()
         deleteTheme(desktop, name, on_updated)
     end }

@@ -383,6 +383,8 @@ return {
     ["主题列表加载失败"] = "Couldn't load themes",
     ["主题列表已更新"] = "Theme list updated",
     ["暂无在线主题"] = "No themes online",
+    ["可更新"] = "Update available",
+    ["更新到 v%1"] = "Update to v%1",
     ["已下载"] = "Downloaded",
     ["预览"] = "Preview",
     ["应用"] = "Apply",
