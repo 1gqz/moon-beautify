@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 主题管理页（月华美化经 web.routes 开放；顶栏入口由 /js.js 按 /api/pages 补上；逻辑在 /themes.js，接口 /api/themes/*） -->
+<!-- 主题管理页（月华美化经 web.routes 开放；顶栏入口由 /js.js 按 /api/pages 补上；逻辑在 /themes.js，样式 /themes.css，接口 /api/themes/*） -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -9,84 +9,39 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="theme-color" content="#263a52">
 <link rel="stylesheet" href="/style.css">
-<style>
-.theme-row { align-items: flex-start }
-.theme-thumb {
-    flex: 0 0 72px;
-    width: 72px;
-    height: 96px;
-    margin-top: 2px;
-    border-radius: 6px;
-    object-fit: cover;
-    background: var(--hover);
-    cursor: zoom-in;
-}
-.theme-thumb-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--dim);
-    font-size: 11px;
-    text-align: center;
-    line-height: 1.3;
-    cursor: default;
-    border: 1px dashed var(--rule);
-}
-.theme-actions {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 2px;
-}
-.cover-dialog {
-    max-width: min(92vw, 420px);
-    padding: 16px;
-    text-align: center;
-}
-.cover-dialog h2 {
-    margin: 0 0 12px;
-    font-size: 16px;
-    font-weight: 600;
-    word-break: break-word;
-}
-.cover-dialog img {
-    display: block;
-    max-width: 100%;
-    max-height: min(70vh, 560px);
-    margin: 0 auto 14px;
-    border-radius: 8px;
-    object-fit: contain;
-    background: var(--hover);
-}
-@media (max-width: 560px) {
-    .theme-row { flex-wrap: wrap }
-    .theme-actions { width: 100%; justify-content: flex-end }
-}
-</style>
+<link rel="stylesheet" href="/themes.css">
 <script>try{var t=localStorage.getItem('moon-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);var l=localStorage.getItem('moon-lang');if(l&&!/^zh_CN/.test(l))document.documentElement.classList.add('i18n-wait')}catch(e){}</script>
 </head>
-<body class="utility-page">
+<body class="file-page th-page">
 <header class="appbar"><div class="appbar-inner">
 <a class="appbar-brand" href="/"><img src="/logo.jpg" alt="" width="28" height="28"><span>月读远程管理</span></a>
-<nav class="appbar-nav" aria-label="页面导航"><a href="/"><span>首页</span></a><a href="/file.html"><span>文件</span></a><a href="/input.html"><span>输入</span></a><a href="/clipboard.html"><span>剪贴板</span></a><a href="/settings.html"><span>配置</span></a><a href="/update.html"><span>更新</span></a></nav>
+<nav class="appbar-nav" aria-label="页面导航"><a href="/"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>首页</span></a><a href="/file.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg><span>文件</span></a><a href="/input.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M20 5H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg><span>输入</span></a><a href="/clipboard.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1S9.6 1.84 9.18 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm5 14H7v-2h10v2zm0-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg><span>剪贴板</span></a><a href="/settings.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg><span>配置</span></a><a href="/update.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z"/></svg><span>更新</span></a></nav>
 <button type="button" id="theme-toggle" class="icon-btn" aria-label="切换主题" title="主题：跟随系统"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg></button>
 </div></header>
-
-<main class="page single-page">
-<section id="themeup" class="panel" aria-labelledby="up-title">
-<h2 id="up-title">上传主题</h2>
-<p class="state">选择或拖入月华美化主题 zip（含 theme.lua）。装好后在「外观 → 月华美化 → 主题」里应用。</p>
-<div id="upstate" class="state" role="status" aria-live="polite"></div>
+<main class="file-main" id="main">
+<div class="tab-strip th-strip">
+<div class="file-action-toolbar th-toolbar" role="toolbar" aria-label="主题操作">
+<div class="fa-group fa-left">
+<label class="th-search"><span class="visually-hidden">搜索主题</span><input id="q" type="search" placeholder="搜索主题" autocomplete="off"></label>
+</div>
+<div class="fa-group fa-right">
+<button type="button" id="uppick" class="file-action primary">上传主题</button>
+<a class="file-action" href="https://moon-store.ankio.net/user/themes" target="_blank" rel="noopener noreferrer">分享到主题站</a>
 <input type="file" id="upfile" accept=".zip,application/zip" multiple hidden>
-<div class="btns"><button type="button" id="uppick" class="primary">选择主题包</button></div>
+</div>
+</div>
+</div>
+<div id="banner" class="th-banner" hidden></div>
+<div class="explorer-shell">
+<section class="explorer-content" aria-labelledby="list-title">
+<h1 id="list-title" class="visually-hidden">已安装的主题</h1>
+<div class="table-wrap">
+<table class="th-list">
+<tbody id="list"><tr><td class="empty">正在加载…</td></tr></tbody>
+</table>
+</div>
 </section>
-
-<section class="panel" aria-labelledby="list-title">
-<h2 id="list-title">已安装的主题</h2>
-<div id="liststate" class="state" role="status" aria-live="polite">正在加载…</div>
-<div id="theme-list" class="list-panel"></div>
-</section>
+</div>
 </main>
 
 <div id="ov" class="overlay" hidden>
@@ -103,14 +58,13 @@
 </div>
 
 <div id="cover-ov" class="overlay" hidden>
-<div class="dialog cover-dialog" role="dialog" aria-modal="true" aria-labelledby="cover-title">
-<h2 id="cover-title"></h2>
+<div class="dialog th-cover-dialog" role="dialog" aria-modal="true" aria-labelledby="cover-title">
+<h2 id="cover-title" translate="no"></h2>
 <img id="cover-img" alt="">
-<div class="btns"><button type="button" id="cover-close" class="primary" data-i18n="关闭">关闭</button></div>
+<div class="btns"><button type="button" id="cover-close" class="primary">关闭</button></div>
 </div>
 </div>
 
-<footer class="site-footer"><span>月读 · 作者 Ankio</span><span class="footer-sep" aria-hidden="true">·</span><a href="https://ankio.net" target="_blank" rel="noopener noreferrer">ankio.net</a><span class="footer-note">仅限可信局域网使用</span></footer>
 <script src="/js.js"></script>
 <script src="/themes.js"></script>
 </body>

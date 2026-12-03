@@ -37,7 +37,7 @@ function Web.install()
     local ok_add, err = pcall(Ext.add, "web.routes", {
         name = "themes",
         dir = dir,
-        assets = { "themes.html", "themes.js" },
+        assets = { "themes.html", "themes.js", "themes.css" },
         page = {
             href = "/themes.html",
             title = "主题",

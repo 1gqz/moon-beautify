@@ -1,0 +1,62 @@
+/* 主题管理页（/themes.css）。外壳沿用远程管理 /style.css，排版对照订阅管理。 */
+.th-page .explorer-shell { grid-template-columns: minmax(0, 1fr) }
+.th-toolbar { flex-wrap: wrap; gap: 8px }
+.th-search input { width: min(280px, 46vw); min-height: 32px; font-size: 13px }
+.th-toolbar a.file-action { display: inline-flex; align-items: center; justify-content: center; text-decoration: none }
+.th-toolbar .file-action.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent) }
+.th-banner { padding: 8px 14px; border-bottom: 1px solid var(--row-rule); background: var(--accent-soft); font-size: 13px }
+.th-banner.err { background: #fff4e5; color: #8a4b00 }
+.th-banner.ok { background: var(--accent-soft) }
+.th-banner[hidden] { display: none }
+.th-page.th-drag .file-main { outline: 2px dashed var(--accent); outline-offset: -6px }
+.th-list { width: 100%; table-layout: fixed }
+.th-list td { vertical-align: middle }
+.th-list td::after { content: none !important }
+.th-list td.ico { width: 64px; padding-right: 0; overflow: hidden }
+.th-list td.n { overflow: hidden }
+.th-list td.meta { width: 96px; color: var(--dim); font-size: 12px; white-space: nowrap }
+.th-list td.ops { width: 148px; white-space: nowrap; text-align: right }
+.th-list td.ops button { min-height: 28px; padding: 0 10px; font-size: 12px }
+.th-list td.ops button + button { margin-left: 6px }
+.th-list td.empty { padding: 48px 14px }
+.th-list td:last-child { padding-right: 14px }
+.th-list img.th-cover { display: block; width: 36px; height: 48px; max-width: 36px; max-height: 48px; border-radius: 6px; object-fit: cover; background: var(--hover); cursor: zoom-in }
+.th-cover-empty {
+    display: grid; place-items: center; width: 36px; height: 48px; border-radius: 6px;
+    background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
+}
+.th-list .f-title { display: block; overflow: hidden; color: var(--fg); font-weight: 500; text-overflow: ellipsis; white-space: nowrap }
+.th-list .f-title.link { cursor: pointer }
+.th-list .f-title.link:hover { color: var(--accent) }
+.th-list .f-url { display: block; overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap }
+.th-badge { display: inline-block; padding: 1px 8px; border: 1px solid var(--pill-border); border-radius: 10px; background: var(--pill-bg); color: var(--dim); font-size: 11px; white-space: nowrap }
+.th-empty strong { display: block; margin-bottom: 6px; color: var(--fg); font-size: 15px; font-weight: 500 }
+.th-empty span { display: block; color: var(--dim) }
+.th-empty button { margin-top: 12px }
+.th-cover-dialog { max-width: min(92vw, 420px); padding: 16px; text-align: center }
+.th-cover-dialog h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; word-break: break-word }
+.th-cover-dialog img { display: block; max-width: 100%; max-height: min(70vh, 560px); margin: 0 auto 14px; border-radius: 8px; object-fit: contain; background: var(--hover) }
+.th-page .th-strip { padding: 12px 14px }
+@media (max-width: 720px) {
+    .th-page .th-strip { padding: 10px 12px }
+    .th-page .th-toolbar { flex-direction: column; align-items: stretch }
+    .th-page .th-toolbar .fa-group { flex-wrap: wrap; margin: 0; padding: 0 }
+    .th-page .th-search { flex: 1 1 auto; min-width: 0 }
+    .th-page .th-search input { width: 100% }
+    .th-page .th-toolbar .fa-right { display: grid; grid-template-columns: 1fr 1fr; width: 100% }
+    .th-list, .th-list tbody { display: block }
+    .th-list tr[data-name] {
+        display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center;
+        grid-template-areas: "ico n ops" "ico meta ops"; column-gap: 8px; padding: 12px;
+    }
+    .th-list tr + tr td { border-top: 0 }
+    .th-list tr[data-name] + tr { border-top: 1px solid var(--row-rule) }
+    .th-list td { display: block; height: auto; padding: 0 }
+    .th-list td.ico { grid-area: ico; width: auto }
+    .th-list td.n { grid-area: n; max-width: none; width: auto }
+    .th-list td.meta { grid-area: meta }
+    .th-list td.ops { grid-area: ops; width: auto }
+    .th-list td.empty { display: block; padding: 40px 14px }
+    .th-list td:last-child { padding-right: 0 }
+}
+@media (prefers-color-scheme: dark) { .th-banner.err { background: #3a2a10; color: #ffcf8a } }
