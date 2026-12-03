@@ -131,7 +131,7 @@ local function typeGridRow(desktop, width, rowTypes)
         if index > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
         row[#row + 1] = Row.widget({
             width = cell_w,
-            icon = Parts.TYPE_ICON[item.key] or "palette",
+            icon = Parts.GROUP_ICON[item.key] or "palette",
             title = item.label or item.key,
             subtitle = T(_("%1 个部件"), tostring(item.count)),
             chevron = true,
@@ -148,7 +148,7 @@ end
 local function groupCaption(groups)
     local labels = {}
     for _i, key in ipairs(groups or {}) do
-        labels[#labels + 1] = _(Parts.TYPE_LABEL[key] or key)
+        labels[#labels + 1] = _(Parts.GROUP_LABEL[key] or key)
     end
     if #labels == 0 then return _("无组件美化") end
     return table.concat(labels, " · ")
@@ -252,13 +252,12 @@ local function mixPageTable(desktop)
         sections = function()
             local counts = {}
             for _i, part in ipairs(Theme.allParts()) do
-                local key = part.group or Parts.groupOfType(part.type)
+                local key = Parts.groupOf(part)
                 counts[key] = (counts[key] or 0) + 1
             end
             local types = {}
-            for _i, key in ipairs({ "icons", "badge", "frame", "component", "wallpaper",
-                                   "lockscreen", "font", "ime" }) do
-                types[#types + 1] = { key = key, label = _(Parts.TYPE_LABEL[key] or key),
+            for _i, key in ipairs(Parts.GROUP_ORDER) do
+                types[#types + 1] = { key = key, label = _(Parts.GROUP_LABEL[key] or key),
                                       count = counts[key] or 0 }
             end
             local rows = {}
@@ -273,11 +272,11 @@ end
 
 themeTypePartsPage = function(desktop, typeKey, label)
     return {
-        title = label or _(Parts.TYPE_LABEL[typeKey] or typeKey),
+        title = label or _(Parts.GROUP_LABEL[typeKey] or typeKey),
         sections = function()
             local parts = {}
             for _i, part in ipairs(Theme.allParts()) do
-                local group = part.group or Parts.groupOfType(part.type)
+                local group = Parts.groupOf(part)
                 if group == typeKey then parts[#parts + 1] = part end
             end
             return appendCardGrid(desktop, parts, typeKey)

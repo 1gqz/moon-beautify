@@ -189,7 +189,7 @@ local function liveThumb(part, side)
         end
     end
     return Icon.widget{
-        name = Parts.TYPE_ICON[part.type] or Parts.TYPE_ICON[part.group] or "palette",
+        name = Parts.TYPE_ICON[part.type] or Parts.GROUP_ICON[part.group] or "palette",
         size = UITheme.current().control.icon,
         color = UITheme.color(UITheme.chrome()),
     }
@@ -213,7 +213,7 @@ local function partImagesRow(desktop, part, width, typeKey, _is_last)
     local active = partActive(part)
     local pad = UITheme.px(t.space.md)
     local gap = UITheme.px(t.space.sm)
-    local side = (typeKey == "wallpaper" or typeKey == "lockscreen" or typeKey == "ime")
+    local side = (typeKey == "wallpaper" or typeKey == "ime")
         and UITheme.px(72) or UITheme.px(48)
     local thumb = liveThumb(part, side)
 

@@ -66,6 +66,15 @@ function Settings.entries(desktop)
             end
         end
         return {
+            { title = _("主题"), rows = {
+                nav("save", _("主题"),
+                    theme_count > 0 and T(_("%1 套已保存，可随时切换"), theme_count)
+                        or _("整套美化连图片存档、分享、一键切换"),
+                    function() Overlay.push(desktop, ThemePage.pageTable(desktop)) end),
+                nav("download", _("在线主题"), _("按分类浏览并下载到本机"), function()
+                    require("moonbeautify.ui.online_themes").open(desktop)
+                end),
+            } },
             { title = _("首页"), rows = {
                 nav("dashboard", _("底栏图标"),
                     tab_count > 0 and T(_("已自定义 %1 个"), tab_count)
@@ -110,12 +119,6 @@ function Settings.entries(desktop)
                         or _("分区键皮 · 布局预览"),
                     function() require("moonbeautify.ui.ime_layout").show(desktop) end),
             } },
-            { title = _("主题"), rows = {
-                nav("save", _("主题"),
-                    theme_count > 0 and T(_("%1 套已保存，可随时切换"), theme_count)
-                        or _("整套美化连图片存档、分享、一键切换"),
-                    function() Overlay.push(desktop, ThemePage.pageTable(desktop)) end),
-            } },
             { title = _("更新"), rows = {
                 function(iw)
                     return Row.widget({
@@ -137,11 +140,6 @@ function Settings.entries(desktop)
                         callback = function() Update.check(false) end,
                     })
                 end,
-            } },
-            { title = _("在线主题"), rows = {
-                nav("download", _("在线主题"), _("按分类浏览并下载到本机"), function()
-                    require("moonbeautify.ui.online_themes").open(desktop)
-                end),
             } },
         }
     end

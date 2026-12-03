@@ -770,7 +770,7 @@ function Theme.meta(name)
     if not data or not dir then return nil end
     local groups, seen = {}, {}
     for _i, part in ipairs(Theme.parts(name)) do
-        local key = part.group or Parts.groupOfType(part.type)
+        local key = Parts.groupOf(part)
         if key and not seen[key] then
             seen[key] = true
             groups[#groups + 1] = key

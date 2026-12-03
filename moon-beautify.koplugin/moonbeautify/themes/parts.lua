@@ -53,24 +53,49 @@ M.TYPE_ICON = {
     misc = "more_horiz",
 }
 
---- 收拢后的类型层级：背景/花边/间距/排列都归到「组件」。
+--- 主题分组：底栏图标/吧唧/相框合为「装饰」，两种壁纸合为「壁纸」，字体与阅读排版合为「字体」，
+--- 背景/花边/间距/排列归「组件」。part.group 里存的旧值也经此表收拢。
 local GROUP_BY_TYPE = {
-    icons = "icons",
-    badge = "badge",
-    frame = "frame",
-    bg = "component",
-    lace = "component",
-    layout = "component",
-    wallpaper = "wallpaper",
-    lockscreen = "lockscreen",
+    icons = "decor", badge = "decor", frame = "decor", decor = "decor",
+    bg = "component", lace = "component", layout = "component", component = "component",
+    wallpaper = "wallpaper", lockscreen = "wallpaper",
     home = "home",
-    font = "font",
-    reader = "reader",
+    font = "font", reader = "font",
     ime = "ime",
+    skin = "skin",
+}
+
+M.GROUP_ORDER = { "decor", "component", "wallpaper", "font", "ime", "skin" }
+
+M.GROUP_LABEL = {
+    decor = "图标与装饰",
+    component = "组件配置",
+    wallpaper = "壁纸",
+    font = "字体与排版",
+    home = "首页布局",
+    ime = "输入法",
+    skin = "控件皮肤",
+    misc = "其他",
+}
+
+M.GROUP_ICON = {
+    decor = "badge",
+    component = "dashboard_customize",
+    wallpaper = "wallpaper",
+    font = "text_fields",
+    home = "home",
+    ime = "keyboard",
+    skin = "crop",
+    misc = "more_horiz",
 }
 
 function M.groupOfType(type)
     return GROUP_BY_TYPE[type] or type or "misc"
+end
+
+--- 部件所属分组（兼容旧存档里的 group 值）
+function M.groupOf(part)
+    return M.groupOfType(part.group or part.type)
 end
 
 local bySlot = {}
@@ -407,9 +432,9 @@ function M.decorate(parts, themeName)
         part.theme = part.theme or themeName
         part.id = part.id or M.partId(themeName, part.slot)
         part.type = part.type or "misc"
-        part.group = part.group or M.groupOfType(part.type)
-        part.name = part.name or part.label or M.TYPE_LABEL[part.group]
-            or M.TYPE_LABEL[part.type] or part.slot
+        part.group = M.groupOf(part)
+        part.name = part.name or part.label or M.TYPE_LABEL[part.type]
+            or M.GROUP_LABEL[part.group] or part.slot
     end
     return parts
 end

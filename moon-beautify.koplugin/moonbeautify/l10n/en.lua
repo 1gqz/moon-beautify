@@ -28,6 +28,9 @@ return {
     ["组件配置"] = "Widget settings",
     ["界面壁纸"] = "Wallpaper",
     ["锁屏壁纸"] = "Lock screen wallpaper",
+    ["图标与装饰"] = "Icons & decor",
+    ["壁纸"] = "Wallpapers",
+    ["字体与排版"] = "Fonts & layout",
     ["其他"] = "Other",
     ["全部组件通用"] = "All widgets",
 
