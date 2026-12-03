@@ -240,8 +240,12 @@ function M.install()
                     if key == "colorblitFrom" then
                         return function(_, source, dx, dy, ox, oy, bw, bh, color)
                             if grayArrow(color) then
+                                -- 夜间键面已经被压暗，墨色箭头会糊进底里，跟键帽一样用浅色
+                                local arrow = hostNight()
+                                    and require("ffi/blitbuffer").ColorRGB32(0xF5, 0xEB, 0xD8, 0xFF)
+                                    or warm
                                 local painted = pcall(function()
-                                    bb:colorblitFromRGB32(source, dx, dy, ox, oy, bw, bh, warm)
+                                    bb:colorblitFromRGB32(source, dx, dy, ox, oy, bw, bh, arrow)
                                 end)
                                 if painted then return end
                             end

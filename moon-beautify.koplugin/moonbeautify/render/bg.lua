@@ -112,9 +112,11 @@ local function alignInverse(dest, src)
 end
 
 --- 把 src 的一块 blit 到 bb（优先 alpha 混合，失败退回直接拷贝）
-local function blit(bb, src, dx, dy, sx, sy, sw, sh)
-    alignInverse(bb, src)
-    local ok = pcall(function() bb:alphablitFrom(Night.dim(src), dx, dy, sx, sy, sw, sh) end)
+--- raw：原色拷贝，不压暗。九宫格先拼进缓存，夜间只在最后贴到屏幕时压一次。
+local function blit(bb, src, dx, dy, sx, sy, sw, sh, raw)
+    if not raw then alignInverse(bb, src) end
+    local sprite = raw and src or Night.dim(src)
+    local ok = pcall(function() bb:alphablitFrom(sprite, dx, dy, sx, sy, sw, sh) end)
     if not ok then pcall(function() bb:blitFrom(src, dx, dy, sx, sy, sw, sh) end) end
 end
 
@@ -125,14 +127,14 @@ local decodedAt
 local function stretchBlit(dest, src, dx, dy, dw, dh, sx, sy, sw, sh)
     if dw < 1 or dh < 1 or sw < 1 or sh < 1 then return end
     if sw == dw and sh == dh then
-        blit(dest, src, dx, dy, sx, sy, sw, sh)
+        blit(dest, src, dx, dy, sx, sy, sw, sh, true)
         return
     end
     local tmp = Blitbuffer.new(sw, sh, src:getType())
     tmp:blitFrom(src, 0, 0, sx, sy, sw, sh)
     local scaled = tmp:scale(dw, dh)
     tmp:free()
-    blit(dest, scaled, dx, dy, 0, 0, dw, dh)
+    blit(dest, scaled, dx, dy, 0, 0, dw, dh, true)
     scaled:free()
 end
 
