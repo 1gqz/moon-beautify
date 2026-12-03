@@ -49,7 +49,7 @@ assets/
 
 先按上面第 4 条算灰度再定色，别凭感觉。颜色在皮肤里写成整数，例如朱红是 `0xC64A2E`。阅读页背景单独写成 `"#C64A2E"` 这种字符串，色值与皮肤的 page 相同。
 
-要填的颜色：page（纸）、ink（字）、accent（主色）、muted、faint、disabled、gold、cream、track、border、dialog、card、selected、tab_halo。`theme_color` 等于 accent。
+要填的颜色：page（纸）、ink（字）、accent（主色）、muted、faint、disabled、gold、cream、track、border、dialog、card、selected、tab_halo。主题色就是 accent：白天写在 `accent`，夜间写在 `night.accent`，不再有单独的主题色部件。
 
 锁屏卡片二选一，写进 `lock_screen_panel`：
 
@@ -60,7 +60,7 @@ assets/
 
 ## theme.lua
 
-把下面整段抄进 `theme.lua`。只改主题名、`label` 里的名字、全部颜色、`theme_color`、阅读页 `background`、`lock_screen_panel`、晚安那句。几何数字、壁纸开关、文件名不要改。
+把下面整段抄进 `theme.lua`。只改主题名、`label` 里的名字、全部颜色（含白天 accent 和夜间 night.accent）、阅读页 `background`、`lock_screen_panel`、晚安那句。几何数字、壁纸开关、文件名不要改。
 
 `conf` 是把每个部件里的 `conf` 合并成一张表，键名保持原样，颜色和图片路径与 `parts` 里相同。
 
@@ -126,9 +126,6 @@ return {
         func = { src = "@assets/ime_func.png" },
       },
     } } },
-    { slot = "chrome", type = "chrome", label = "主题色", conf = {
-      theme_preset = nil, theme_color = 0x2A6032, color_saturation = "standard",
-    } },
     { slot = "reader", type = "reader", label = "阅读排版", conf = {
       background = "#FFFFFF",
       h_page_margins = { 48, 48 }, t_page_margin = 16, b_page_margin = 48,
