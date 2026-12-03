@@ -56,6 +56,7 @@ local function build(path, s, angle)
     local D = 2.8 * (c > 0 and c or 1)          -- 焦距：越小透视越强
     local scale = math.min(s / iw, s / ih)     -- 整图 fit 进 s×s 的缩放
     local hw, hh = iw / 2, ih / 2
+    local dv, ov = Color.view(dec), Color.view(out)
     for y = 0, s - 1 do
         local sy = y - c
         for x = 0, s - 1 do
@@ -69,8 +70,8 @@ local function build(path, s, angle)
                 local px = math.floor(hw + u / scale)
                 local py = math.floor(hh + v / scale)
                 if px >= 0 and px < iw and py >= 0 and py < ih then
-                    local r, g, b, a = Color.sample(dec, px, py)
-                    Color.put(out, x, y, r, g, b, a > 0 and a or 255)
+                    local r, g, b, a = Color.sampleV(dv, px, py)
+                    Color.putV(ov, x, y, r, g, b, a > 0 and a or 255)
                 end
             end
         end

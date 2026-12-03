@@ -77,17 +77,18 @@ end
 local function blendOverlay(bb, obb, w, h, rc, ox, oy)
     if not obb then return end
     ox, oy = ox or 0, oy or 0
+    local ov, dv = Color.view(obb), Color.view(bb)
     for y = 0, h - 1 do
         for x = 0, w - 1 do
             if sdf(w, h, rc, x, y) <= 0 then
-                local sr, sg, sb, sa = Color.sample(obb, x, y)
+                local sr, sg, sb, sa = Color.sampleV(ov, x, y)
                 if sa > 6 then
                     if sa >= 250 then
-                        Color.put(bb, x + ox, y + oy, sr, sg, sb, 255)
+                        Color.putV(dv, x + ox, y + oy, sr, sg, sb, 255)
                     else
-                        local dr, dg, db = Color.sample(bb, x + ox, y + oy)
+                        local dr, dg, db = Color.sampleV(dv, x + ox, y + oy)
                         local t = sa / 255
-                        Color.put(bb, x + ox, y + oy,
+                        Color.putV(dv, x + ox, y + oy,
                             math.floor(dr + (sr - dr) * t),
                             math.floor(dg + (sg - dg) * t),
                             math.floor(db + (sb - db) * t),
@@ -115,10 +116,10 @@ local function marginOf(w, ring)
 end
 
 --- 把一个像素画进位图（光环描边）
-local function putPixel(bb, w, h, x, y, ink)
+local function putPixel(v, w, h, x, y, ink)
     x, y = math.floor(x), math.floor(y)
     if x < 0 or x >= w or y < 0 or y >= h then return end
-    Color.putGray(bb, x, y, ink, 255)
+    Color.putV(v, x, y, ink, ink, ink, 255)
 end
 
 --- 1px 细环（圆）：只画 |距离 - r| < 0.9 的像素
@@ -158,6 +159,7 @@ end
 ---@param margin number 内缩边距
 ---@param shape string
 local function paintRing(bb, w, h, di, margin, shape)
+    bb = Color.view(bb)
     local cx, cy = w / 2, h / 2
     local band = (w - di) / 2
 
@@ -194,6 +196,7 @@ local function plateBase(sbb, w, h, angle, overlayOf, shape, ring)
     local rc = cornerOf(shape, di)
     local cx, cy = margin + di / 2, margin + di / 2
     local ca, sa = math.cos(angle or 0), math.sin(angle or 0)
+    local sv, dv = Color.view(sbb), Color.view(bb)
 
     for y = 0, h - 1 do
         local dy = y + 0.5 - cy
@@ -201,7 +204,7 @@ local function plateBase(sbb, w, h, angle, overlayOf, shape, ring)
             local dx = x + 0.5 - cx
             local sd = sdf(di, di, rc, x - margin, y - margin)
             if sd <= 0 then
-                local r, g, b = Color.sample(sbb, dx * ca - dy * sa + cx, dx * sa + dy * ca + cy)
+                local r, g, b = Color.sampleV(sv, dx * ca - dy * sa + cx, dx * sa + dy * ca + cy)
                 -- 边缘渐暗 → 内圈亮线 → 外圈暗线，做出一圈金属倒角
                 if sd > -1.1 then
                     r, g, b = 38, 38, 38
@@ -211,14 +214,14 @@ local function plateBase(sbb, w, h, angle, overlayOf, shape, ring)
                     local delta = -(sd + 5) * 3
                     r, g, b = Color.shade(r, g, b, delta)
                 end
-                Color.put(bb, x, y, r, g, b, 255)
+                Color.putV(dv, x, y, r, g, b, 255)
             else
                 -- 侧影：同一个形状整体往右下偏 2/3 像素
                 local sd2 = sdf(di, di, rc, x - margin - 2.0, y - margin - 3.0)
                 if sd2 <= -1 then
-                    Color.putGray(bb, x, y, 200, 255)
+                    Color.putV(dv, x, y, 200, 200, 200, 255)
                 elseif sd2 <= 0.6 then
-                    Color.putGray(bb, x, y, 236, 255)
+                    Color.putV(dv, x, y, 236, 236, 236, 255)
                 end
             end
         end
@@ -322,13 +325,14 @@ local function place(src, w, h, mode, ax, ay, focus)
     local sw, sh = src:getWidth(), src:getHeight()
     local out = Blitbuffer.new(w, h, Color.bbType())
     local sx0, sy0, ox, oy
+    local sv, ov = Color.view(src), Color.view(out)
     local function putAt(x, y, px, py)
         if px < 0 or py < 0 or px >= sw or py >= sh then
-            Color.putGray(out, x, y, 255, 255)
+            Color.putV(ov, x, y, 255, 255, 255, 255)
             return
         end
-        local r, g, b, a = Color.sample(src, px, py)
-        Color.put(out, x, y, r, g, b, a > 0 and a or 255)
+        local r, g, b, a = Color.sampleV(sv, px, py)
+        Color.putV(ov, x, y, r, g, b, a > 0 and a or 255)
     end
     if focus then
         -- 选区矩形（相对当前源），选区等比放大盖满目标、居中裁
@@ -511,6 +515,8 @@ local function compose(widget)
     end
     return true
 end
+
+Badge._compose = compose
 
 local function tick()
     running = false

@@ -35,14 +35,15 @@ local function normalize(bb, w, h)
     if not bb then return nil end
     local bw, bh = bb:getWidth(), bb:getHeight()
     local out = Blitbuffer.new(w, h, Color.bbType())
+    local sv, ov = Color.view(bb), Color.view(out)
     for y = 0, h - 1 do
         if y < bh then
             for x = 0, w - 1 do
                 if x < bw then
-                    local r, g, b, a = Color.sample(bb, x, y)
+                    local r, g, b, a = Color.sampleV(sv, x, y)
                     -- 源图没有透明通道时 sample 给 a=255；有透明则按原 alpha
                     if a > 0 then
-                        Color.put(out, x, y, r, g, b, a)
+                        Color.putV(ov, x, y, r, g, b, a)
                     end
                 end
             end
