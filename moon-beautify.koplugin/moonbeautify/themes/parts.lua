@@ -30,7 +30,6 @@ M.TYPE_LABEL = {
     component = "组件配置",
     wallpaper = "界面壁纸",
     lockscreen = "锁屏壁纸",
-    chrome = "主题色",
     home = "首页布局",
     font = "界面字体",
     reader = "阅读排版",
@@ -46,7 +45,6 @@ M.TYPE_ICON = {
     component = "dashboard_customize",
     wallpaper = "wallpaper",
     lockscreen = "lock",
-    chrome = "palette",
     home = "home",
     font = "text_fields",
     reader = "menu_book",
@@ -65,7 +63,6 @@ local GROUP_BY_TYPE = {
     layout = "component",
     wallpaper = "wallpaper",
     lockscreen = "lockscreen",
-    chrome = "chrome",
     home = "home",
     font = "font",
     reader = "reader",
@@ -155,10 +152,10 @@ function M.walk(value, fn)
     return value
 end
 
---- 壁纸、锁屏、主题色、界面字体、阅读排版存在月读 / KOReader 原生设置里，不在 ext.beautify；
+--- 壁纸、锁屏、界面字体、阅读排版存在月读 / KOReader 原生设置里，不在 ext.beautify；
 --- 各由一个模块读写（capture/apply/matches/shareable）。
 --- 首页放置表是用户的布局，主题不收、不写。
-M.NATIVE_TYPES = { "wallpaper", "lockscreen", "chrome", "font", "reader" }
+M.NATIVE_TYPES = { "wallpaper", "lockscreen", "font", "reader" }
 local NATIVE_MOD = {}
 for _, t in ipairs(M.NATIVE_TYPES) do NATIVE_MOD[t] = "moonbeautify.themes." .. t .. "_part" end
 

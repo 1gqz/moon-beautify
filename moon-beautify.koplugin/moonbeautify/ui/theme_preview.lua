@@ -171,8 +171,8 @@ end
 function M.layout(parts)
     local map = bySlot(parts)
     local accent
-    local chrome = map.chrome and map.chrome.conf
-    if type(chrome) == "table" and type(chrome.theme_color) == "number" then accent = chrome.theme_color end
+    local skin = map.skin and map.skin.conf and map.skin.conf.skin
+    if type(skin) == "table" and type(skin.accent) == "number" then accent = skin.accent end
     local fontp = map.font and map.font.conf
     local font = nonempty(fontp, "ui_font_name") or nonempty(fontp, "ui_font")
     local blocks = homeBlocks(parts, map)
@@ -195,7 +195,7 @@ function M.layout(parts)
     return {
         home = home, lock = lock,
         pages = pagesOf(map.wallpaper and map.wallpaper.conf),
-        ime = imeOf(map), chrome = accent,
+        ime = imeOf(map),
     }
 end
 
@@ -458,7 +458,7 @@ local function contentWidth(outer)
     return math.max(1, outer - frameEdge() * 2)
 end
 
---- 第一页：首页、锁屏并排，主题色一条放在下面。
+--- 第一页：首页、锁屏并排。
 local function screenPage(plan, conf, width, row_h)
     local t = UITheme.current()
     local pad = UITheme.px(t.space.lg or t.space.md)
@@ -466,8 +466,7 @@ local function screenPage(plan, conf, width, row_h)
     width = math.max(1, width - pad * 2)
     row_h = math.max(1, row_h - pad * 2)
     local gap = UITheme.px(t.space.sm)
-    local color_h = plan.chrome and (UITheme.px(22) + UITheme.px(t.space.xs) + UITheme.px(40) + gap) or 0
-    local phones_h = math.max(UITheme.px(120), row_h - color_h)
+    local phones_h = math.max(UITheme.px(120), row_h)
     local n = (plan.home and 1 or 0) + (plan.lock and 1 or 0)
     local col = VerticalGroup:new{ align = "center" }
     if n > 0 then
@@ -495,18 +494,6 @@ local function screenPage(plan, conf, width, row_h)
             ), pw)
         end
         col[#col + 1] = row
-    end
-    if plan.chrome then
-        if #col > 0 then col[#col + 1] = VerticalSpan:new{ width = gap } end
-        local h = UITheme.px(40)
-        col[#col + 1] = titled(_("主题色"), Box:new{
-            style = {
-                bg = t.color.page, border = 2, border_color = t.color.ink,
-                radius = 0,
-            },
-            width = width, height = h, padding = 0,
-            Swatch:new{ dimen = Geom:new{ w = contentWidth(width), h = math.max(1, h - frameEdge() * 2) }, color = plan.chrome },
-        }, width)
     end
     if #col == 0 then
         return Text.line("body", _("这个主题没有可预览的内容"), { width = outer_w })
@@ -599,7 +586,7 @@ function M.page(desktop, name)
             local plan = M.layout(Theme.parts(name))
             local conf = Theme.previewConf(name) or {}
             local items = {}
-            if plan.home or plan.lock or plan.chrome then
+            if plan.home or plan.lock then
                 items[#items + 1] = { nil, function(iw, rh) return screenPage(plan, conf, iw, rh) end }
             end
             if plan.pages and #plan.pages > 0 then

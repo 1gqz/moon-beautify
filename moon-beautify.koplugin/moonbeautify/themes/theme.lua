@@ -74,6 +74,14 @@ local function loadData(path)
     local ok, data = pcall(chunk)
     if not ok then return nil, tostring(data) end
     if type(data) ~= "table" then return nil, "not a table" end
+    -- 旧主题的「主题色」部件已并入配色 / 夜间配色（skin.accent），读进来就丢掉
+    if type(data.parts) == "table" then
+        local kept = {}
+        for _i, part in ipairs(data.parts) do
+            if type(part) ~= "table" or part.type ~= "chrome" then kept[#kept + 1] = part end
+        end
+        data.parts = kept
+    end
     return data
 end
 

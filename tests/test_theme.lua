@@ -382,23 +382,6 @@ T.test("theme: 壁纸 apply 会补回 defaults，不把 opacity 冲成 nil", fun
     package.loaded["features.wallpaper.setting"] = nil
 end)
 
-T.test("theme: chrome 主题色 apply/capture/shareable", function()
-    local MOD = "moonbeautify.themes.chrome_part"
-    local saved = package.loaded[MOD]
-    package.loaded[MOD] = nil
-    T.native["ui"] = { theme_preset = "ocean", theme_color = 0x205CA8 }
-    local C = require(MOD)
-    T.eq(C.shareable({ theme_color = 0xE67E22 }), true)
-    T.eq(C.shareable({ theme_preset = "amber" }), true)
-    T.eq(C.shareable({}), false)
-    T.ok(C.apply({ theme_preset = nil, theme_color = 0xE67E22 }))
-    T.eq(T.native["ui"].theme_preset, nil)
-    T.eq(T.native["ui"].theme_color, 0xE67E22)
-    local snap = C.capture()
-    T.eq(snap.theme_color, 0xE67E22)
-    package.loaded[MOD] = saved
-end)
-
 T.test("theme: 保存不收首页布局，应用也不改用户的放置表和并排", function()
     local root = T.tmpdir()
     Theme.setRoot(root)
@@ -605,21 +588,6 @@ T.test("theme: 应用时本机没有字体就问要不要从字体市场下载�
     for _, m in ipairs(mods) do package.loaded[m] = saved[m] end
 end)
 
-T.test("theme: 彩色部件带上饱和度，老主题没存饱和度不动用户档位", function()
-    local MOD = "moonbeautify.themes.chrome_part"
-    local saved = package.loaded[MOD]
-    package.loaded[MOD] = nil
-    local C = require(MOD)
-    T.native["ui"] = { theme_preset = "amber", color_saturation = "high" }
-    T.eq(C.capture(), { theme_preset = "amber", color_saturation = "high" })
-    T.ok(C.apply({ theme_preset = "ocean" }))
-    T.eq(T.native["ui"].color_saturation, "high")
-    T.ok(C.apply({ theme_preset = "pine", color_saturation = "max" }))
-    T.eq(T.native["ui"], { theme_preset = "pine", color_saturation = "max" })
-    T.eq(C.matches({ theme_preset = "pine", color_saturation = "low" }), false)
-    package.loaded[MOD] = saved
-end)
-
 T.test("theme: 候选翻页单独选的图会收进主题，没选时带上旁边的 ime_nav", function()
     local root = T.tmpdir()
     Theme.setRoot(root)
@@ -684,7 +652,7 @@ T.test("preview: 首页只画月华自己的吧唧和相框，锁屏单独成屏
             lock_screen_custom_image = "lk.png",
             lock_screen_custom_message = "再睡五分钟",
         } },
-        { slot = "chrome", type = "chrome", conf = { theme_color = 0xE67E22 } },
+        { slot = "skin", type = "skin", conf = { skin = { accent = 0xE67E22 } } },
         { slot = "font", type = "font", conf = { ui_font_name = "楷体" } },
         { slot = "ime", type = "ime", conf = { ime_bg = { regions = {
             letter = { src = "a.png" }, space = { src = "b.png" },
@@ -703,7 +671,6 @@ T.test("preview: 首页只画月华自己的吧唧和相框，锁屏单独成屏
         keys = { "a.png", "b.png" },
         regions = { letter = "a.png", space = "b.png" },
     })
-    T.eq(plan.chrome, 0xE67E22)
 end)
 
 T.test("preview: 各页壁纸和候选翻页各自入账，首页不收它们", function()
@@ -729,7 +696,6 @@ T.test("preview: 各页壁纸和候选翻页各自入账，首页不收它们", 
         keys = { "a.png", "n.png" },
         regions = { letter = "a.png", nav = "n.png" },
     })
-    T.eq(plan.chrome, nil)
 end)
 
 T.test("theme: 阅读排版保存纸色和边距，开着的书立刻重排", function()
