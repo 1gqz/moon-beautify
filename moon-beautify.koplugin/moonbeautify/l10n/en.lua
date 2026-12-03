@@ -413,4 +413,10 @@ return {
     ["金色描边（按钮、卡片内线、输入框）"] = "Gold trim (buttons, card inner line, inputs)",
     ["米色底（次按钮、输入框）"] = "Cream background (secondary buttons, inputs)",
     ["夜间覆盖白天色，含强调色（即夜间主题色）；没写的沿用白天色"] = "Overrides day colors at night, including accent (the night theme color); unset ones reuse day",
+    ["恢复默认设置"] = "Restore default settings",
+    ["应用自带的「月读默认」主题，壁纸、锁屏、字体和美化回到月读初始配置"] = "Applies the bundled Moon default theme: wallpaper, lock screen, font and beautify return to Moon's initial config",
+    ["将壁纸、锁屏、界面字体和所有美化配置恢复为月读的初始状态，当前外观会被替换。想留着请先把它保存为主题。继续吗？"] = "Reset wallpaper, lock screen, UI font and all beautify settings to Moon's initial state; the current look will be replaced. Save it as a theme first to keep it. Continue?",
+    ["已恢复默认设置"] = "Defaults restored",
+    ["恢复失败：%1"] = "Restore failed: %1",
+    ["找不到默认主题"] = "Default theme not found",
 }

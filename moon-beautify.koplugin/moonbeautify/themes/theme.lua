@@ -818,41 +818,51 @@ function Theme.apply(name)
     remapAssets(whole, dir .. "/assets")
     local safe = Theme.sanitize(name)
     -- 原生部件：整包应用时一起复刻保存时的壁纸/锁屏设置
-    local nativeIds = {}
     for _i, part in ipairs(type(data.parts) == "table" and data.parts or {}) do
         local native = Parts.native(part.type)
         if native and type(part.conf) == "table" then
             local c = deepcopy(part.conf)
             remapAssets(c, dir .. "/assets")
             native.apply(c)
-            local slot = part.slot or part.type
-            nativeIds[slot] = part.id or Parts.partId(safe, slot)
         end
     end
     local conf = Store.conf()
     -- 并排组合是用户布局。主题不带它，整包替换时也不能清掉。
     local kept_rows = type(conf.rows) == "table" and Parts.copy(conf.rows) or nil
-    if next(whole) ~= nil then
-        -- 彻底替换：存档里没有的外观键一律清掉，保证应用后与主题原样一致
-        for k in pairs(conf) do
-            if not LOCAL_KEYS[k] then conf[k] = nil end
-        end
-        for k, v in pairs(whole) do conf[k] = v end
-        conf.rows = kept_rows
-        -- 整包应用后，旧的部件启用记录不再有效（避免部件库和当前配置对不上）
-        conf.theme_parts = nil
-        conf.part_backups = nil
-    elseif next(nativeIds) ~= nil then
-        -- 纯壁纸/纯锁屏包：只记对应部件状态，不清空用户整套美化配置
-        conf.theme_parts = type(conf.theme_parts) == "table" and conf.theme_parts or {}
-        for slot, id in pairs(nativeIds) do conf.theme_parts[slot] = id end
+    -- 彻底替换：存档里没有的外观键一律清掉，保证应用后与主题原样一致
+    for k in pairs(conf) do
+        if not LOCAL_KEYS[k] then conf[k] = nil end
     end
+    for k, v in pairs(whole) do conf[k] = v end
+    conf.rows = kept_rows
+    -- 整包应用后，旧的部件启用记录不再有效（避免部件库和当前配置对不上）
+    conf.theme_parts = nil
+    conf.part_backups = nil
     conf.active_theme = safe
     conf.theme_last_name = safe
     conf.theme_stamp = Theme.stamp(safe)
     Store.save()
     note("moonbeautify theme applied", safe)
     return true
+end
+
+--- 随插件带的「月读默认」主题：内容是月读初始配置，应用它就是恢复默认
+Theme.DEFAULT = "月读默认"
+
+--- 把插件自带的默认主题装进主题目录（内容不同才覆盖），应用并返回结果。
+---@return boolean ok, string|nil err
+function Theme.applyDefault()
+    local src = debug.getinfo(1, "S").source:match("^@(.+)/moonbeautify/themes/[^/]+$")
+    local data = src and Fs.read(src .. "/default_theme/theme.lua")
+    local dir = Theme.dir(Theme.DEFAULT)
+    if not data or not dir then return false, _("找不到默认主题") end
+    local path = dir .. "/theme.lua"
+    if Fs.read(path) ~= data then
+        if not Paths.ensureDir(dir) or not Fs.write(path, data) then
+            return false, _("写不了 %s", path)
+        end
+    end
+    return Theme.apply(Theme.DEFAULT)
 end
 
 --- 主题文件指纹：theme.lua 与 assets 里每个文件的修改时间和大小

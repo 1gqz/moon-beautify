@@ -74,6 +74,25 @@ function Settings.entries(desktop)
                 nav("download", _("在线主题"), _("按分类浏览并下载到本机"), function()
                     require("moonbeautify.ui.online_themes").open(desktop)
                 end),
+                nav("restart_alt", _("恢复默认设置"),
+                    _("应用自带的「月读默认」主题，壁纸、锁屏、字体和美化回到月读初始配置"),
+                    function()
+                        require("ui.themes.widgets.confirm"):new{
+                            text = _("将壁纸、锁屏、界面字体和所有美化配置恢复为月读的初始状态，当前外观会被替换。想留着请先把它保存为主题。继续吗？"),
+                            ok_text = _("恢复默认"),
+                            ok_callback = function()
+                                local Common = require("moonbeautify.ui.common")
+                                local ok, err = require("moonbeautify.themes.theme").applyDefault()
+                                if ok then
+                                    Common.refreshOverlay(desktop)
+                                    Common.repaint(desktop)
+                                    Common.toast(_("已恢复默认设置"))
+                                else
+                                    Common.toast(T(_("恢复失败：%1"), err or ""))
+                                end
+                            end,
+                        }:show()
+                    end),
             } },
             { title = _("首页"), rows = {
                 nav("dashboard", _("底栏图标"),
