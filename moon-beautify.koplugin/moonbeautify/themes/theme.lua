@@ -395,6 +395,7 @@ local function hAdd(h, s)
 end
 
 local HASH_CACHE = {}
+local SAMPLE = 16384
 
 --- 图片内容身份键："大小-md5"。缓存按（路径,大小,修改时间）失效，
 --- 同一张图拷到不同目录内容不变 → 键相同，正是「应用」与「存档」能对齐的关键。
@@ -409,14 +410,16 @@ local function imgKey(path)
     if hit then return hit end
     local fd = io.open(path, "rb")
     if not fd then return nil end
+    -- 整文件 md5 在 Kindle 上约 1MB/s，首次应用主题会卡秒级；
+    -- 取大小 + 头/中/尾三段采样，足够判断「同一张图」与「被改过」
     local append = require("ffi/sha2").md5()
-    while true do
-        local chunk = fd:read(65536)
-        if not chunk then break end
-        append(chunk)
+    local size = attr.size
+    for _i, at in ipairs({ 0, math.floor(size / 2), math.max(size - SAMPLE, 0) }) do
+        fd:seek("set", at)
+        append(fd:read(SAMPLE) or "")
     end
     fd:close()
-    local key = tostring(attr.size) .. "-" .. append()
+    local key = tostring(size) .. "-" .. append()
     HASH_CACHE[ck] = key
     return key
 end
