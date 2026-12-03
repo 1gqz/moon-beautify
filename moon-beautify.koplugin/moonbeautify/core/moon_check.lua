@@ -1,5 +1,5 @@
 --[[--
-月读依赖门禁：没装月读，或月读低于 0.8.0，本插件整体不工作。
+月读依赖门禁：没装月读，或月读低于 0.8.6，本插件整体不工作。
 main.lua 负责弹一次提示，moon_source.lua 负责不装补丁、不登记任何能力。
 
 月读版本号在 book.koplugin/bookversion.lua（打包注入；源码运行返回 0.0.0-dev，视为满足）。
@@ -8,7 +8,7 @@ main.lua 负责弹一次提示，moon_source.lua 负责不装补丁、不登记�
 
 local _ = require("moonbeautify.l10n")
 
-local MIN = "0.8.0"
+local MIN = "0.8.6"
 local DEV = "0.0.0-dev"
 local PLUGINS_DIR = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+/moonbeautify/core/[^/]+$")
 

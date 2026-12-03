@@ -20,7 +20,7 @@ local _ = require("moonbeautify.l10n")
 
 local ID = "ext.beautify"
 
--- 月读低于 0.8.0：不装补丁、不登记任何能力，提示由 main.lua 弹。
+-- 月读低于 0.8.6：不装补丁、不登记任何能力，提示由 main.lua 弹。
 if require("moonbeautify.core.moon_check").problem() then
     return { api = 1, id = ID, provides = { source = false } }
 end

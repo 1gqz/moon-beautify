@@ -1,6 +1,6 @@
 -- 月读扩展约定：main.lua 返回一个空的 WidgetContainer 就行，本体逻辑都在
 -- moon_source.lua（扩展描述）和 moonbeautify/（子模块）里。
--- 月读没装或低于 0.8.0 时只弹一次提示，什么都不做（moon_source.lua 自己也会拦）。
+-- 月读没装或低于 0.8.6 时只弹一次提示，什么都不做（moon_source.lua 自己也会拦）。
 
 -- KOReader 只在加载瞬间把本插件目录塞进 package.path；回调 / 远程接口里 require 不到。
 local plugin_dir = debug.getinfo(1, "S").source:match("^@(.+)/") 
