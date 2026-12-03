@@ -32,6 +32,7 @@ local RenderImage = require("ui/renderimage")
 local Night = require("moonbeautify.render.night")
 local Blitbuffer = require("ffi/blitbuffer")
 local Theme = require("ui.themes")
+local Box = require("ui.themes.widgets.box")
 
 -- paintRoundedRectRGB32 逐像素填圆，半径 90 要半秒以上。逐行 paintRect 走 C，边缘不做抗锯齿。
 local function fillDisc(bb, x, y, w, h, color, r)
@@ -373,14 +374,14 @@ local function hook_dialog()
                 local radius = math.min(Theme.px(self.style.radius or 0), math.floor(math.min(cw, ch) / 2))
                 if accent then
                     pcall(function()
-                        bb:paintBorderRGB32(x, y, cw, ch, 2, Theme.color(accent), radius, true)
+                        Box.paintRing(bb, true, x, y, cw, ch, 2, Theme.color(accent), radius, true)
                     end)
                 end
                 local gold = num("gold")
                 local inset = 5
                 if gold and cw > inset * 2 + 8 and ch > inset * 2 + 8 then
                     pcall(function()
-                        bb:paintBorderRGB32(x + inset, y + inset, cw - inset * 2, ch - inset * 2,
+                        Box.paintRing(bb, true, x + inset, y + inset, cw - inset * 2, ch - inset * 2,
                             1, Theme.color(gold), math.max(0, radius - inset), true)
                     end)
                 end
@@ -397,7 +398,7 @@ local function hook_dialog()
         local inner = math.max(0, radius - inset)
         if gold and w > inset * 2 + 8 and h > inset * 2 + 8 then
             pcall(function()
-                bb:paintBorderRGB32(x + inset, y + inset, w - inset * 2, h - inset * 2,
+                Box.paintRing(bb, true, x + inset, y + inset, w - inset * 2, h - inset * 2,
                     1, Theme.color(gold), inner, true)
             end)
         end
@@ -541,13 +542,13 @@ local function hook_tabs()
                     local fill = num("cream") or num("page")
                     if fill then
                         pcall(function()
-                            bb:paintRoundedRectRGB32(x, y, bw, bh, Theme.color(fill), 0)
+                            Box.paintRounded(bb, true, x, y, bw, bh, Theme.color(fill), 0)
                         end)
                     end
                     local iy, ih = y + top, math.max(1, bh - top)
                     if on and accent then
                         pcall(function()
-                            bb:paintRoundedRectRGB32(x, iy, bw, ih, Theme.color(accent), 4)
+                            Box.paintRounded(bb, true, x, iy, bw, ih, Theme.color(accent), 4)
                         end)
                         local pieces = type(frame_path) == "string"
                             and corner_set(frame_path, math.floor(math.min(bw, ih) * 0.36))
@@ -891,20 +892,20 @@ local function hook_switch()
         local radius = math.floor(h / 2)
         local color = Theme.color(track)
         if type(track) ~= "number" or track > 0xFF then
-            bb:paintRoundedRectRGB32(x, y, w, h, color, radius)
+            Box.paintRounded(bb, true, x, y, w, h, color, radius)
         else
             bb:paintRoundedRect(x, y, w, h, color, radius)
         end
         if not on and border then
             pcall(function()
-                bb:paintBorderRGB32(x, y, w, h, 1, Theme.color(border), radius, true)
+                Box.paintRing(bb, true, x, y, w, h, 1, Theme.color(border), radius, true)
             end)
         end
         local knob = h - Theme.px(4)
         if knob < 2 then return end
         local kx = on and (x + w - knob - Theme.px(2)) or (x + Theme.px(2))
         local ky = y + math.floor((h - knob) / 2)
-        bb:paintRoundedRectRGB32(kx, ky, knob, knob, Theme.color(0xFFFFFF), math.floor(knob / 2))
+        Box.paintRounded(bb, true, kx, ky, knob, knob, Theme.color(0xFFFFFF), math.floor(knob / 2))
     end
     local Switch = Widget:extend{ on = false }
     function Switch:init()
@@ -978,8 +979,9 @@ function hook_slider()
         local cx = math.floor(left + ratio * (right - left) + 0.5)
         local cy = y + math.floor(h / 2)
         local ring = math.max(1, Theme.px(2))
-        bb:paintCircle(cx, cy, thumb, Theme.color(accent))
-        bb:paintCircle(cx, cy, math.max(1, thumb - ring), Theme.color(cream))
+        fillDisc(bb, cx - thumb, cy - thumb, 2 * thumb + 1, 2 * thumb + 1, Theme.color(accent), thumb)
+        local inner = math.max(1, thumb - ring)
+        fillDisc(bb, cx - inner, cy - inner, 2 * inner + 1, 2 * inner + 1, Theme.color(cream), inner)
     end
 end
 
@@ -1028,20 +1030,21 @@ local function hook_marks()
         if self.kind == "radio" or self.kind == "radio_off" then
             local c = math.floor(box / 2)
             local r = math.floor(side / 2)
-            bb:paintCircle(x + c, y + c, r, Theme.color(on and accent or cream))
+            fillDisc(bb, x + c - r, y + c - r, 2 * r + 1, 2 * r + 1, Theme.color(on and accent or cream), r)
             if not on and border then
                 bb:paintCircle(x + c, y + c, r, Theme.color(border), math.max(1, Theme.px(1)))
             end
             if on then
-                bb:paintCircle(x + c, y + c, math.max(1, math.floor(r * 0.38)), Theme.color(0xFFFFFF))
+                local dot = math.max(1, math.floor(r * 0.38))
+                fillDisc(bb, x + c - dot, y + c - dot, 2 * dot + 1, 2 * dot + 1, Theme.color(0xFFFFFF), dot)
             end
             return
         end
         local fill = on and accent or cream
-        bb:paintRoundedRectRGB32(x + pad, y + pad, side, side, Theme.color(fill), radius)
+        Box.paintRounded(bb, true, x + pad, y + pad, side, side, Theme.color(fill), radius)
         if not on and border then
             pcall(function()
-                bb:paintBorderRGB32(x + pad, y + pad, side, side, 1, Theme.color(border), radius, true)
+                Box.paintRing(bb, true, x + pad, y + pad, side, side, 1, Theme.color(border), radius, true)
             end)
         end
         if on then
