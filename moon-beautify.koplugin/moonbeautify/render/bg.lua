@@ -44,8 +44,16 @@ local cache = {}
 local lfs = require("libs/libkoreader-lfs")
 
 --- 路径 + 修改时间，避免同路径换图仍命中旧解码
+local mtimes = {}
+
+--- 每次绘制都会取缓存键，stat 一次一秒内复用，换图最多晚一秒生效。
 local function fileMtime(path)
-    return lfs.attributes(path, "modification") or 0
+    local now = os.time()
+    local hit = mtimes[path]
+    if hit and hit[2] == now then return hit[1] end
+    local mod = lfs.attributes(path, "modification") or 0
+    mtimes[path] = { mod, now }
+    return mod
 end
 
 --- 同路径换图后缓存必须失效。皮肤框、顶层图和这里用同一个修改时间。

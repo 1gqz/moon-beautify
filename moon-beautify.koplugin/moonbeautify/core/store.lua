@@ -82,9 +82,12 @@ local COLOR_KEYS = {
 --- 画上去的颜色会再反一次（红变青），所以彩色要先反一遍才能显示成想要的夜间色。
 ---@return boolean night
 ---@return boolean flip
+local host_night, plugin_night
 local function night_state()
-    if require("utils.night").on() then return true, false end
-    if require("moonbeautify.render.night").hardware() then return true, true end
+    host_night = host_night or require("utils.night")
+    if host_night.on() then return true, false end
+    plugin_night = plugin_night or require("moonbeautify.render.night")
+    if plugin_night.hardware() then return true, true end
     return false, false
 end
 
@@ -114,7 +117,12 @@ function Store.skin()
     return night_merged
 end
 
+--- 配置改动计数。读皮肤的缓存（Theme.current 每次调用都走）靠它判断要不要重算。
+Store.rev = 0
+
 function Store.save()
+    Store.rev = Store.rev + 1
+    night_merged = nil
     Settings.saveSource(ID)
 end
 

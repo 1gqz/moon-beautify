@@ -12,10 +12,22 @@ local Night = {}
 local copies = setmetatable({}, { __mode = "k" })
 local flipped = setmetatable({}, { __mode = "k" })
 
+local host_mod
 local function host()
-    local ok, mod = pcall(require, "utils.night")
-    if ok and type(mod) == "table" then return mod end
-    return nil
+    if host_mod == nil then
+        local ok, mod = pcall(require, "utils.night")
+        host_mod = ok and type(mod) == "table" and mod or false
+    end
+    return host_mod or nil
+end
+
+local screen
+local function inverted_screen()
+    if screen == nil then
+        local ok, dev = pcall(require, "device")
+        screen = ok and type(dev) == "table" and dev.screen or false
+    end
+    return screen and screen.night_mode == true or false
 end
 
 --- 阅读器 / 文件管理器里的夜间：KOReader 整屏反色，画什么都会被反一次（红变青，图变底片）。
@@ -24,8 +36,7 @@ end
 function Night.hardware()
     local night = host()
     if night and night.on() then return false end
-    local ok, hit = pcall(function() return require("device").screen.night_mode == true end)
-    return ok and hit == true
+    return inverted_screen()
 end
 
 local function invertColors(bb)

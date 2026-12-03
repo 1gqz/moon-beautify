@@ -51,10 +51,10 @@ local orig_current
 local hook_slider
 local hook_button
 
+local store
 local function skin()
-    local ok, value = pcall(function()
-        return require("moonbeautify.core.store").skin()
-    end)
+    store = store or require("moonbeautify.core.store")
+    local ok, value = pcall(store.skin)
     return ok and value or nil
 end
 
@@ -174,11 +174,20 @@ local function apply_skin(base, value)
     return tokens
 end
 
+local seen_value, seen_rev, seen_id
+
+--- Theme.current 每次画控件都会调到这里，所以先用「同一张皮肤表 + 同一个配置版本 + 同一风格」
+--- 直接命中；版本变了才算签名，签名也没变就沿用旧结果。
 function face()
     local value = skin()
     if not value then return nil end
     local id = Theme.id()
+    local rev = store.rev
+    if cached and seen_value == value and seen_rev == rev and seen_id == id then
+        return cached
+    end
     local sig = signature(value, id)
+    seen_value, seen_rev, seen_id = value, rev, id
     if cached and cached_sig == sig then
         cached.id = id
         return cached
