@@ -5,14 +5,14 @@ T.test("moon_check: 没装月读拒绝", function()
     T.ok(Check.check(nil), "nil 版本应拒绝")
 end)
 
-T.test("moon_check: 0.8.0 及以上放行", function()
-    for _, v in ipairs({ "0.8.0", "v0.8.0", "0.8.1", "0.10.0", "1.0.0", "0.8.0-beta.1", "0.0.0-dev" }) do
+T.test("moon_check: 0.8.6 及以上放行", function()
+    for _, v in ipairs({ "0.8.6", "v0.8.6", "0.8.7", "0.10.0", "1.0.0", "0.8.6-beta.1", "0.0.0-dev" }) do
         T.eq(Check.check(v), nil, v)
     end
 end)
 
-T.test("moon_check: 低于 0.8.0 或版本号乱码拒绝", function()
-    for _, v in ipairs({ "0.7.9", "0.7.10", "0.1.0", "0.0.0", "", "abc" }) do
+T.test("moon_check: 低于 0.8.6 或版本号乱码拒绝", function()
+    for _, v in ipairs({ "0.8.5", "0.7.10", "0.1.0", "0.0.0", "", "abc" }) do
         T.ok(Check.check(v), v .. " 应拒绝")
     end
     T.ok(Check.check("0.7.2"):find("0.7.2", 1, true), "提示里要带当前版本")
