@@ -6,7 +6,11 @@
 
 全部配置项集中在「设置 → 外观 → 美化 → 月华美化」。界面跟随 KOReader 语言显示简体中文、繁体中文或英文，译文在 `moonbeautify/l10n/`，新增文案要同步补译文（`MOON_SRC=<月读 book.koplugin 目录> luajit tests/run.lua` 会检查）。
 
-当前版本 **0.6.1**。插件入口目录为 `moon-beautify.koplugin`；发布包为 `moon-beautify-0.6.1.zip`。打 `vX.Y.Z` 标签时，包内 `_meta.lua` 写成这个版本号。
+当前版本 **0.6.2**。插件入口目录为 `moon-beautify.koplugin`；发布包为 `moon-beautify-0.6.2.zip`。打 `vX.Y.Z` 标签时，包内 `_meta.lua` 写成这个版本号。
+
+## 0.6.2 更新要点
+
+- 修复「控件 → 开关」四个开关只能开不能关、底栏「显示文字」关了开不回来；底栏样式、光环选「无」时不再残留旧值
 
 ## 0.6.1 更新要点
 

@@ -234,7 +234,8 @@ local function toggleRow(desktop, spec)
             width = iw, title = spec.title, chevron = false, kind = "toggle",
             toggle = on,
             callback = function()
-                put(spec.key, skinOf()[spec.key] == true and nil or true, desktop)
+                local on_now = skinOf()[spec.key] == true
+                put(spec.key, not on_now or nil, desktop)
             end,
         })
     end
@@ -295,7 +296,8 @@ local function sections(desktop)
                 { value = "roof", text = _("顶图") },
                 { value = "fill", text = _("铺色") },
             }, tab, function(value)
-                put("tab", value == "off" and nil or value, desktop)
+                if value == "off" then value = nil end
+                put("tab", value, desktop)
             end),
             imageRow(desktop, "tab_on", _("选中图片")),
             imageRow(desktop, "tab_off", _("静态图片")),
@@ -312,7 +314,8 @@ local function sections(desktop)
                     width = iw, title = _("显示文字"), chevron = false,
                     toggle = on,
                     callback = function()
-                        put("tab_text", skinOf().tab_text == false and nil or false, desktop)
+                        local hidden = skinOf().tab_text == false
+                        put("tab_text", not hidden and false or nil, desktop)
                     end,
                 })
             end,

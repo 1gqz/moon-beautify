@@ -347,7 +347,8 @@ local function badgeSettings(desktop, prefix)
                 },
                 current = ringCurrent(conf, prefix),
                 on_select = function(v)
-                    put(desktop, prefix .. "ring", v == "none" and nil or v, page)
+                    if v == "none" then v = nil end
+                    put(desktop, prefix .. "ring", v, page)
                 end,
             }
             items[#items + 1] = {
