@@ -245,10 +245,59 @@ function Rows.build(ctx, components, page, opts, groups)
     return body, page, pages, visible
 end
 
---- 装上补丁（幂等）。只在配置了 rows 时接管，否则一行代码都不改行为。
+--- 月读原生支持并排组合（Layout.cleanGroups）时，数据与排版都归月读，这里只管界面。
+---@return boolean
+function Rows.native()
+    return type(Layout.cleanGroups) == "function"
+end
+
+--- 当前组合表（就地改，改完调 Rows.save）。原生时是月读的 home_rows，旧版月读是自己的 rows。
+---@return table[]
+function Rows.groups()
+    if Rows.native() then
+        local home = require("utils.settings").get("desktop.pages.home")
+        home.home_rows = type(home.home_rows) == "table" and home.home_rows or {}
+        return home.home_rows
+    end
+    local conf = Store.conf()
+    conf.rows = type(conf.rows) == "table" and conf.rows or {}
+    return conf.rows
+end
+
+function Rows.save()
+    if Rows.native() then
+        require("utils.settings").save("desktop.pages.home")
+    else
+        Store.save()
+    end
+end
+
+--- 旧版月华存的 rows 搬进月读的 home_rows（不与已有组重叠的才搬），搬完清掉。
+local function migrate()
+    local conf = Store.conf()
+    if type(conf.rows) ~= "table" then return end
+    local list = Rows.groups()
+    local merged = cleanGroups((function()
+        local all = {}
+        for _i, g in ipairs(list) do all[#all + 1] = g end
+        for _i, g in ipairs(conf.rows) do all[#all + 1] = g end
+        return all
+    end)())
+    for i = #list, 1, -1 do list[i] = nil end
+    for i, g in ipairs(merged) do list[i] = g end
+    conf.rows = nil
+    Rows.save()
+    Store.save()
+end
+
+--- 装上补丁（幂等）。原生支持时只迁移数据；旧版月读只在配置了 rows 时接管，否则一行代码都不改行为。
 function Rows.install()
     if Layout._beautify then return end
     Layout._beautify = true
+    if Rows.native() then
+        migrate()
+        return
+    end
 
     local origBuild = Layout.build
     Layout.build = function(ctx, components, page, opts)

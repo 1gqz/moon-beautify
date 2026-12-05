@@ -19,7 +19,7 @@ local Slots = {}
 --- 当前显示哪几格：并排时半宽，只留中间两列（上 2、3 / 下 6、7）；满宽时 1–8 全显示
 ---@return number[]
 function Slots.indices()
-    if require("moonbeautify.widgets.rows").dense then return { 2, 3, 6, 7 } end
+    if require("moonbeautify.widgets.rows").dense or require("desktop.pages.home.layout").in_row then return { 2, 3, 6, 7 } end
     return { 1, 2, 3, 4, 5, 6, 7, 8 }
 end
 

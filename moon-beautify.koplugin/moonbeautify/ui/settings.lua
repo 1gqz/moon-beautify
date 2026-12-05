@@ -42,7 +42,7 @@ function Settings.entries(desktop)
         local tab_count = count(conf.tab_icons)
         local bg_count = count(conf.widget_bg)
         local lace_count = count(conf.widget_lace)
-        local row_count = type(conf.rows) == "table" and #conf.rows or 0
+        local row_count = #require("moonbeautify.widgets.rows").groups()
         local custom_order = type(conf.tab_order) == "table" and #conf.tab_order > 0
         local ime = type(conf.ime_bg) == "table" and conf.ime_bg or nil
         local has_ime_bg = ime and type(ime.src) == "string" and ime.src ~= ""

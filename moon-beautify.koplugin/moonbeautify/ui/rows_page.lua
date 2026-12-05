@@ -9,7 +9,7 @@ local List = require("ui.themes.widgets.list")
 local Settings = require("ui.themes.widgets.settings")
 local _ = require("moonbeautify.l10n")
 local T = require("ffi/util").template
-local Store = require("moonbeautify.core.store")
+local Rows = require("moonbeautify.widgets.rows")
 local Common = require("moonbeautify.ui.common")
 local repaint, componentList, toast = Common.repaint, Common.componentList, Common.toast
 
@@ -23,7 +23,7 @@ local function pickPair(desktop, first, parent)
     local list = componentList()
     local labels = {}
     for _i, comp in ipairs(list) do labels[comp.id] = comp.label end
-    local index = require("moonbeautify.widgets.rows").groupIndex(Store.conf().rows)
+    local index = Rows.groupIndex(Rows.groups())
     if not first then
         local items = {}
         for _i, comp in ipairs(list) do
@@ -58,10 +58,9 @@ local function pickPair(desktop, first, parent)
                 text = comp.label,
                 chevron = true,
                 callback = function()
-                    local c = Store.conf()
-                    c.rows = type(c.rows) == "table" and c.rows or {}
-                    c.rows[#c.rows + 1] = { first, comp.id }
-                    Store.save()
+                    local list = Rows.groups()
+                    list[#list + 1] = { first, comp.id }
+                    Rows.save()
                     repaint(desktop)
                     if parent then pcall(function() parent:updateView() end) end
                 end,
@@ -81,11 +80,12 @@ end
 --- 并排组合管理页
 ---@param desktop table|nil
 local function rowsPage(desktop)
-    local conf = Store.conf()
-    local cleaned, changed = require("moonbeautify.widgets.rows").cleanGroups(conf.rows)
+    local list = Rows.groups()
+    local cleaned, changed = Rows.cleanGroups(list)
     if changed then
-        conf.rows = #cleaned > 0 and cleaned or nil
-        Store.save()
+        for i = #list, 1, -1 do list[i] = nil end
+        for i, g in ipairs(cleaned) do list[i] = g end
+        Rows.save()
         repaint(desktop)
         toast(_("清理了与其他组合重叠的无效组合"))
     end
@@ -93,7 +93,7 @@ local function rowsPage(desktop)
     Settings:new{
         title = _("并排组合"),
         items = function(page)
-            local groups = require("moonbeautify.widgets.rows").cleanGroups(Store.conf().rows)
+            local groups = Rows.cleanGroups(Rows.groups())
             local labels = {}
             for _i, comp in ipairs(componentList()) do labels[comp.id] = comp.label end
             local items = {
@@ -116,12 +116,8 @@ local function rowsPage(desktop)
                                         title = _("解散这一组"),
                                         chevron = false,
                                         callback = function()
-                                            local c = Store.conf()
-                                            if type(c.rows) == "table" then
-                                                table.remove(c.rows, i)
-                                                if #c.rows == 0 then c.rows = nil end
-                                            end
-                                            Store.save()
+                                            table.remove(Rows.groups(), i)
+                                            Rows.save()
                                             repaint(desktop)
                                             pcall(function() sub:close() end)
                                             pcall(function() page:updateView() end)
