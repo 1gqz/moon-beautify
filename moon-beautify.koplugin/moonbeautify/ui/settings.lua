@@ -65,7 +65,34 @@ function Settings.entries(desktop)
                 require("moonbeautify.ui.common").toast(_("需要月读"))
             end
         end
-        return {
+        --- 月读「功能开关」里停用的功能不再露出入口（停用后点开只会报错或没效果）
+        local function disabled(id)
+            local ok, marked = pcall(function() return require("features.manage").isMarked(id) end)
+            return ok and marked
+        end
+        local function wallpaperRows()
+            local rows = {}
+            if not disabled("wallpaper") then
+                rows[#rows + 1] = nav("wallpaper", _("界面壁纸"),
+                    wp_on and _("开 · 月读外观设置") or _("关 · 月读外观设置"),
+                    function()
+                        openMoon(function()
+                            return require("features.wallpaper.setting").entries(desktop)[1].page
+                        end)
+                    end)
+            end
+            if not disabled("lockscreen") then
+                rows[#rows + 1] = nav("lock", _("锁屏壁纸"),
+                    ls_on and _("开 · 月读安全设置") or _("关 · 月读安全设置"),
+                    function()
+                        openMoon(function()
+                            return require("features.lockscreen.setting").entries(desktop)[1].page
+                        end)
+                    end)
+            end
+            return rows
+        end
+        local list = {
             { title = _("主题"), rows = {
                 nav("save", _("主题"),
                     theme_count > 0 and T(_("%1 套已保存，可随时切换"), theme_count)
@@ -111,22 +138,7 @@ function Settings.entries(desktop)
                     function() RowsPage.page(desktop) end),
             } },
             { title = _("控件"), rows = SkinPage.rows(desktop) },
-            { title = _("壁纸"), rows = {
-                nav("wallpaper", _("界面壁纸"),
-                    wp_on and _("开 · 月读外观设置") or _("关 · 月读外观设置"),
-                    function()
-                        openMoon(function()
-                            return require("features.wallpaper.setting").entries(desktop)[1].page
-                        end)
-                    end),
-                nav("lock", _("锁屏壁纸"),
-                    ls_on and _("开 · 月读安全设置") or _("关 · 月读安全设置"),
-                    function()
-                        openMoon(function()
-                            return require("features.lockscreen.setting").entries(desktop)[1].page
-                        end)
-                    end),
-            } },
+            { title = _("壁纸"), rows = wallpaperRows() },
             { title = _("输入法"), rows = {
                 nav("apps", _("输入法"),
                     (has_ime_bg or has_ime_key)
@@ -161,6 +173,11 @@ function Settings.entries(desktop)
                 end,
             } },
         }
+        local out = {}
+        for _idx, section in ipairs(list) do
+            if #section.rows > 0 then out[#out + 1] = section end
+        end
+        return out
     end
     return {
         {
