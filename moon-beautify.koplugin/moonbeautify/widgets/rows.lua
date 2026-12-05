@@ -187,7 +187,12 @@ function Rows.build(ctx, components, page, opts, groups)
     -- 高度分配沿用原生 allocate：喂给它「每行一个伪 range」，拿回每行高度
     local pseudo = {}
     for _i, unit in ipairs(units) do
-        pseudo[#pseudo + 1] = { height = unit.height, placement = { height = "default" }, id = unit.id }
+        local mode, shrink = "default", false
+        for _k, raw in ipairs(unit.raws) do
+            if raw.placement.height == "fill" then mode = "fill" end
+            shrink = shrink or raw.shrink == true
+        end
+        pseudo[#pseudo + 1] = { height = unit.height, placement = { height = mode }, shrink = shrink, id = unit.id }
     end
     local _selected, heights, unused = Layout.allocate(pseudo, inner_h, gap)
 
@@ -226,7 +231,7 @@ function Rows.build(ctx, components, page, opts, groups)
                     height = slot_h,
                     width = slot_w,
                     placement = raw.placement,
-                    range = { height = raw.height, fill = false, limit = inner_h },
+                    range = { height = raw.height, fill = raw.placement.height == "fill", limit = inner_h },
                 })
             end
             row[#row + 1] = part
