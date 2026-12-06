@@ -3,7 +3,7 @@ local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
 package.path = here .. "/?.lua;" .. package.path
 local T = require("helper")
 
-for _, name in ipairs({ "test_parts", "test_theme", "test_online", "test_part_copy", "test_web_remote", "test_l10n", "test_moon_check", "test_default_theme" }) do
+for _, name in ipairs({ "test_parts", "test_theme", "test_theme_performance", "test_online", "test_part_copy", "test_web_remote", "test_l10n", "test_moon_check", "test_default_theme" }) do
     dofile(here .. "/" .. name .. ".lua")
 end
 
