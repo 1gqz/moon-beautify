@@ -127,12 +127,7 @@ local function loadThemeData(name)
     return data, dir
 end
 
---- 主题封面绝对路径；没有封面 / 文件缺失返回 nil。
----@param name string
----@return string|nil path
-function Theme.coverPath(name)
-    local data, dir = loadThemeData(name)
-    if not dir then return nil end
+local function coverPath(data, dir)
     local function ok(path)
         return type(path) == "string" and path ~= ""
             and lfs.attributes(path, "mode") == "file" and path or nil
@@ -163,17 +158,23 @@ function Theme.coverPath(name)
     return names[1] and ok(assets .. "/" .. names[1]) or nil
 end
 
---- 已保存的主题名列表（排序）；顺手清掉上次导入崩溃残留的暂存目录
+--- 主题封面绝对路径；没有封面 / 文件缺失返回 nil。
+---@param name string
+---@return string|nil path
+function Theme.coverPath(name)
+    local data, dir = loadThemeData(name)
+    if not dir then return nil end
+    return coverPath(data, dir)
+end
+
+--- 已保存的主题名列表（排序）。不碰导入暂存目录：后台可能正在解包。
 ---@return string[]
 function Theme.list()
     local out = {}
     local root = Theme.root()
     if lfs.attributes(root, "mode") ~= "directory" then return out end
     for name in lfs.dir(root) do
-        if name:sub(1, 8) == ".import-"
-            and lfs.attributes(root .. "/" .. name, "mode") == "directory" then
-            Fs.removeTree(root .. "/" .. name)   -- 孤儿暂存目录，自愈
-        elseif name ~= "." and name ~= ".."
+        if name ~= "." and name ~= ".." and name:sub(1, 8) ~= ".import-"
             and lfs.attributes(root .. "/" .. name, "mode") == "directory"
             and lfs.attributes(root .. "/" .. name .. "/theme.lua", "mode") == "file" then
             out[#out + 1] = name
@@ -538,7 +539,11 @@ function Theme.dirty(name)
         cur = snapshotConf()
     end
 
-    -- 主题存档侧：@assets/xxx 先还原成绝对路径，再统一换内容键
+    -- 刚应用的主题引用同一批文件，不必为确认「未修改」读取并哈希全部图片。
+    remapAssets(expected, assetsDir)
+    if Parts.equal(cur, expected) then return false end
+
+    -- 路径不同仍可能是同一张图（另存/外搬），这时再比较内容键。
     walk(expected, function(s) return imgRef(s, assetsDir) end)
     -- 当前配置侧：本来就是绝对路径，直接换内容键
     walk(cur, function(s) return imgRef(s, assetsDir) end)
@@ -772,9 +777,9 @@ function Theme.meta(name)
     local data, dir = loadThemeData(name)
     if not data or not dir then return nil end
     local groups, seen = {}, {}
-    for _i, part in ipairs(Theme.parts(name)) do
+    for _i, part in ipairs(rawParts(data)) do
         local key = Parts.groupOf(part)
-        if key and not seen[key] then
+        if part.slot ~= "comp_all" and key and not seen[key] then
             seen[key] = true
             groups[#groups + 1] = key
         end
@@ -784,7 +789,7 @@ function Theme.meta(name)
         name = type(data.name) == "string" and data.name ~= "" and data.name or name,
         author = type(data.author) == "string" and data.author or "",
         pack_version = type(data.pack_version) == "string" and data.pack_version or "",
-        cover = Theme.coverPath(name),
+        cover = coverPath(data, dir),
         groups = groups,
     }
 end
@@ -804,8 +809,9 @@ end
 
 --- 应用主题（合并进当前配置）
 ---@param name string
+---@param force boolean|nil 为真时锁屏即使配置和图片都没变也重新合成
 ---@return boolean ok, string|nil err
-function Theme.apply(name)
+function Theme.apply(name, force)
     local dir = Theme.dir(name)
     if not dir or lfs.attributes(dir .. "/theme.lua", "mode") ~= "file" then
         return false, _("主题不存在")
@@ -823,7 +829,7 @@ function Theme.apply(name)
         if native and type(part.conf) == "table" then
             local c = deepcopy(part.conf)
             remapAssets(c, dir .. "/assets")
-            native.apply(c)
+            native.apply(c, force == true)
         end
     end
     local conf = Store.conf()
@@ -897,7 +903,7 @@ function Theme.syncActive(force, unthrottled)
     local stamp = Theme.stamp(active)
     if not stamp or (not force and stamp == conf.theme_stamp) then return false end
     HASH_CACHE = {}
-    return Theme.apply(active) == true
+    return Theme.apply(active, force == true) == true
 end
 
 local watching = false
@@ -1229,10 +1235,7 @@ function Theme.export(name, destDir)
     return true, path
 end
 
---- 导入 zip 成主题
----@param zipPath string
----@return boolean ok, string|nil name_or_err
-function Theme.importZip(zipPath)
+local function importStaging(zipPath)
     if type(zipPath) ~= "string" or zipPath == ""
         or lfs.attributes(zipPath, "mode") ~= "file" then
         return false, _("zip 文件不存在")
@@ -1241,9 +1244,24 @@ function Theme.importZip(zipPath)
     if not Paths.ensureDir(root) then
         return false, _("建不了主题目录")
     end
-    local staging = root .. "/.import-" .. tostring(os.time())
-    Fs.removeTree(staging)
-    if not lfs.mkdir(staging) then return false, _("建不了暂存目录") end
+    for _i = 1, 8 do
+        local staging = root .. "/.import-" .. os.time() .. "-" .. math.random(1000000000)
+        if lfs.mkdir(staging) then return staging end
+    end
+    return nil, _("建不了暂存目录")
+end
+
+local function extractImport(zipPath, staging)
+    -- 崩溃遗留目录的清理不放在列表主线程；一天内的目录可能属于其他在飞导入。
+    for name in lfs.dir(Theme.root()) do
+        if name:sub(1, 8) == ".import-" then
+            local path = Theme.root() .. "/" .. name
+            local attr = lfs.attributes(path)
+            if path ~= staging and attr and os.time() - attr.modification > 86400 then
+                Fs.removeTree(path)
+            end
+        end
+    end
     local reader = require("ffi/archiver").Reader:new()
     if not reader:open(zipPath) then
         Fs.removeTree(staging)
@@ -1288,6 +1306,12 @@ function Theme.importZip(zipPath)
     local zipName = zipPath:match("([^/\\]+)$")
     local fromFile = zipName and zipName:match("^(.*)%.[%w]+$") or zipName
     local name = Theme.sanitize(data and data.name or fromFile) or "theme"
+    return { base = base, staging = staging, name = name }
+end
+
+local function publishImport(prepared, cleanup)
+    local base, staging, name = prepared.base, prepared.staging, prepared.name
+    local root = Theme.root()
     -- 同名主题照旧覆盖，但正在应用中的不能盖：当前配置指着它的图片，换掉就断图。另起一个名字
     local active = Store.conf().active_theme
     if name == active then
@@ -1302,18 +1326,54 @@ function Theme.importZip(zipPath)
     local backup = staging .. "-old"
     local hadOld = lfs.attributes(dest, "mode") ~= nil
     if hadOld and not os.rename(dest, backup) then
-        Fs.removeTree(staging)
+        cleanup(staging)
         return false, _("挪不开旧主题")
     end
     if not os.rename(base, dest) then
         if hadOld then os.rename(backup, dest) end
-        Fs.removeTree(staging)
+        cleanup(staging)
         return false, _("挪不进主题目录")
     end
-    if hadOld then Fs.removeTree(backup) end
-    Fs.removeTree(staging)
-    note("moonbeautify theme imported", name, zipPath)
+    if hadOld then cleanup(backup) end
+    if base ~= staging then cleanup(staging) end
+    note("moonbeautify theme imported", name)
     return true, name
+end
+
+--- 导入 zip 成主题；网页等同步调用方保留原接口。
+function Theme.importZip(zipPath)
+    local staging, err = importStaging(zipPath)
+    if not staging then return false, err end
+    local prepared, extract_err = extractImport(zipPath, staging)
+    if not prepared then return false, extract_err end
+    return publishImport(prepared, Fs.removeTree)
+end
+
+--- 解包走子进程；发布时在主进程重新检查当前主题，不能用 fork 时的旧配置覆盖它。
+function Theme.importZipAsync(zipPath, cb)
+    local staging, err = importStaging(zipPath)
+    if not staging then cb(false, err) return { cancel = function() end } end
+    local Job = require("workers.job")
+    local function cleanup(path)
+        Job.run(function() return Fs.removeTree(path) == true end,
+            { name = "moonbeautify.theme.cleanup", kind = "light" })
+    end
+    return Job.run(function()
+        local prepared, extract_err = extractImport(zipPath, staging)
+        return { prepared = prepared or nil, err = extract_err }
+    end, {
+        name = "moonbeautify.theme.import",
+        kind = "light",
+        on_done = function(result)
+            if not result.prepared then return cb(false, result.err) end
+            cb(publishImport(result.prepared, cleanup))
+        end,
+        on_failed = function(failure)
+            cleanup(staging)
+            cb(false, tostring(failure))
+        end,
+        on_cancelled = function() cleanup(staging) end,
+    })
 end
 
 return Theme
