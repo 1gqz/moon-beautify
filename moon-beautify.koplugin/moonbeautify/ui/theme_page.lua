@@ -159,7 +159,6 @@ local function applyTheme(desktop, name)
     local function apply()
         local ok, err = Theme.apply(name)
         if ok then
-            refreshOverlay(desktop)
             repaint(desktop)
             toast(_("已使用该主题"))
         else
@@ -290,8 +289,9 @@ local function globalPageTable(desktop)
         title = _("全局应用"),
         sections = function()
             local active = Store.conf().active_theme
+            local names = Theme.list()
             local rows = {}
-            for _idx, name in ipairs(Theme.list()) do
+            for _idx, name in ipairs(names) do
                 rows[#rows + 1] = function(iw)
                     return themeCardRow(desktop, name, active, iw)
                 end
@@ -305,7 +305,10 @@ local function globalPageTable(desktop)
                     })
                 end
             end
-            return { { rows = rows } }
+            return { { rows = rows,
+                row_height = #names > 0 and Row.height(true, 64)
+                    + UITheme.px(UITheme.current().row.divider) or nil,
+            } }
         end,
     }
 end
