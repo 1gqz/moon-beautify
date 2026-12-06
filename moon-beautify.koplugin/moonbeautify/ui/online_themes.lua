@@ -86,7 +86,6 @@ local function downloadTheme(desktop, item, on_updated)
                 toast(type(result.err) == "string" and result.err ~= "" and result.err or _("主题下载失败"))
                 return
             end
-            if desktop then Common.refreshOverlay(desktop) end
             on_updated()
             toast(T(_("已下载到本机：%1"), result.name or item.name))
         end,
@@ -104,7 +103,7 @@ local function applyTheme(desktop, name, on_updated)
             return
         end
         Common.repaint(desktop)
-        on_updated()
+        on_updated(false)
         toast(_("已使用该主题"))
     end
     if not Theme.unsaved(name) then return apply() end
@@ -136,7 +135,6 @@ local function deleteTheme(desktop, name, on_updated)
                 end
                 return
             end
-            if desktop then Common.refreshOverlay(desktop) end
             on_updated()
             toast(_("已删除主题"))
         end,
@@ -180,9 +178,14 @@ local function show(desktop, items)
     local groups = Online.byCategory(items)
     local list
     local closed = false
+    local overlay_changed = false
     local rowsFor
 
-    local function refreshCurrent()
+    local function refreshCurrent(changed)
+        if changed ~= false and desktop then
+            -- 列表仍开着时只记账；下载转后台、列表已关时则更新可见的设置页。
+            if closed then Common.refreshOverlay(desktop) else overlay_changed = true end
+        end
         if list and not closed then list:setItems(rowsFor(list.tabs.active)) end
     end
 
@@ -232,7 +235,7 @@ local function show(desktop, items)
                     return
                 end
                 groups = Online.byCategory(fresh)
-                refreshCurrent()
+                refreshCurrent(false)
                 toast(_("主题列表已更新"))
             end, { force = true })
         end)
@@ -245,7 +248,10 @@ local function show(desktop, items)
         row_height = 64,
         items = rowsFor("all"),
         tabs = { tabs = tabs, active = "all", on_tab = rowsFor, place = "top" },
-        close_callback = function() closed = true end,
+        close_callback = function()
+            closed = true
+            if overlay_changed then Common.refreshOverlay(desktop) end
+        end,
     }
     list:show()
 end

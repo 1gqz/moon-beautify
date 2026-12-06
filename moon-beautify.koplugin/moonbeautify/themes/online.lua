@@ -247,6 +247,7 @@ function Online.download(item, on_progress, cb)
     end
     local dest = Paths.tmpDir() .. "/online-theme-" .. uid .. ".zip"
     local cancelled = false
+    local import_job
     local job = require("http.request").download({
         url = Online.BASE .. "/api/v1/store/themes/" .. uid .. "/download",
         timeout = require("http.timeout").net(10),
@@ -261,17 +262,25 @@ function Online.download(item, on_progress, cb)
             Log.warn("moonbeautify theme download failed", uid, err)
             return cb(nil, type(err) == "string" and err or _("主题下载失败"))
         end
-        local imported, name_or_err = require("moonbeautify.themes.theme").importZip(dest)
-        os.remove(dest)
-        if not imported then
-            Log.warn("moonbeautify theme import failed", uid, name_or_err)
-            return cb(nil, type(name_or_err) == "string" and name_or_err or _("主题下载失败"))
-        end
-        cb(true, name_or_err)
+        import_job = require("moonbeautify.themes.theme").importZipAsync(dest, function(imported, name_or_err)
+            if cancelled then return end
+            os.remove(dest)
+            if not imported then
+                Log.warn("moonbeautify theme import failed", uid, name_or_err)
+                return cb(nil, type(name_or_err) == "string" and name_or_err or _("主题下载失败"))
+            end
+            cb(true, name_or_err)
+        end)
     end)
     return { cancel = function()
         cancelled = true
         job.cancel()
+        -- 完整 zip 只为这次导入存在。.part 是下载中的续传，取消下载时不动它。
+        if import_job then
+            import_job:cancel()
+            os.remove(dest)
+            import_job = nil
+        end
     end }
 end
 
